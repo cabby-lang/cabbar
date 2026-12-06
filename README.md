@@ -50,7 +50,12 @@ A bar goes along the top of each screen:
 The bar hears from Cabpatch when anything changes (`cabpatch msg
 subscribe`), so it's never behind.
 
-**The launcher** (`cabbar launcher`, or the bar's button): the programs
+The calendar, the control centre and the notifications' list close with
+a click anywhere away from them (or on their button again).
+
+**The launcher** (`cabbar launcher`, or the bar's button; the bar keeps
+it ready, and `cabbar launcher` asks the bar running to show it, so it
+comes at once): the programs
 started most come first; type to find one by its name or command, Up and
 Down to choose, Enter to start it, Escape to close.
 
