@@ -24,7 +24,7 @@ XDG_RUNTIME_DIR=$(mktemp -d)
 chmod 700 "$XDG_RUNTIME_DIR"
 export XDG_RUNTIME_DIR XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1
-export LANG=C.UTF-8 LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEO_DRIVER=wayland
+export LANG=C.UTF-8 LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEO_DRIVER=wayland CABPATCH_LOG=-
 unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
 LOG=$XDG_RUNTIME_DIR/log
 PID=
@@ -88,7 +88,9 @@ wait_until() {
 	done
 }
 
-cabpatch -s "$CABBAR" >"$LOG" 2>&1 &
+# (settings of its own: none, so Cabpatch's own gap and keys, not a first config's)
+printf 'int main {\n\treturn 0\n}\n' >"$XDG_RUNTIME_DIR/settings.cby"
+cabpatch -c "$XDG_RUNTIME_DIR/settings.cby" -s "$CABBAR" >"$LOG" 2>&1 &
 PID=$!
 export WAYLAND_DISPLAY=wayland-0
 
