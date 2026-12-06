@@ -155,6 +155,14 @@ object bar : gui.window {
 	process Watch            // cabpatch msg subscribe: a line for each change
 	calendar Calendar
 	str Minute               // the time last drawn ("14:28")
+	// the status, as last read: read every few seconds, not each time it's
+	// drawn (the Wi-Fi's name and the sound are asked of nmcli and wpctl,
+	// which take a while: a workspace changed waited for them)
+	bool OnWifi
+	bool Muted
+	str Battery
+	bool Charging
+	int Ticks
 	int Unread               // notifications not seen: a dot on the bell
 	str Asked                // a bar not the first: what it's asked the first to do
 	bool First               // the first screen's bar: it holds what's below
@@ -189,6 +197,7 @@ object bar : gui.window {
 		Watch.on_line changed
 		Watch.start "cabpatch msg subscribe"
 		refresh
+		read_status
 		if First {
 			serve
 		}
@@ -206,10 +215,29 @@ object bar : gui.window {
 
 	// the clock, when the minute changes; and (the first bar) what's asked
 	// of it, and popups that have had their time
+	void read_status {
+		OnWifi = networks.wifi_name.length > 0
+		Muted = volume.muted
+		Battery = power.has_battery ? power.battery_percent.text + "%" : ""
+		Charging = power.charging
+	}
+
 	void tick {
 		str Now = dates.now.format "hh:mm"
 		if Now != Minute {
 			C.redraw
+		}
+		Ticks++
+		if Ticks % 50 == 0 {
+			// (every five seconds: redrawn if it's changed)
+			bool WasWifi = OnWifi
+			bool WasMuted = Muted
+			str WasBattery = Battery.copy
+			bool WasCharging = Charging
+			read_status
+			if OnWifi != WasWifi || Muted != WasMuted || Battery != WasBattery || Charging != WasCharging {
+				C.redraw
+			}
 		}
 		if Away.Asked {
 			// a click away from what's open: it's closed
@@ -627,6 +655,8 @@ object bar : gui.window {
 			Tray.hide
 			if Control.showing {
 				Control.hide
+				read_status
+				C.redraw
 				str Was = PanelScreen.copy
 				cover Was, false
 				return
@@ -719,7 +749,6 @@ object bar : gui.window {
 		zone_at ClockX, ClockWidth, CLOCK, 0
 
 		// right: the launcher, the keyboard, notifications, and the control centre
-		str Battery = power.has_battery ? power.battery_percent.text + "%" : ""
 		C.set_font "Sans 13"
 		double StatusWidth = 8.0 + 16.0 + 8.0 + 16.0 + (Battery.length > 0 ? 8.0 + 16.0 + 6.0 + C.text_width(Battery) : 0.0) + 8.0
 		double RightWidth = 6.0 + 32.0 * 3.0 + 9.0 + StatusWidth + 6.0
@@ -737,10 +766,10 @@ object bar : gui.window {
 		double Sx = RightX + 111.0
 		C.set_color BORDER
 		C.fill_round_rectangle Sx, 10, StatusWidth, 28, CONTROL_RADIUS
-		look.icon C, networks.wifi_name.length > 0 ? "wifi" : "screen", Sx + 8.0, 16.0, 16.0, TEXT
-		look.icon C, volume.muted ? "muted" : "volume", Sx + 32.0, 16.0, 16.0, TEXT
+		look.icon C, OnWifi ? "wifi" : "screen", Sx + 8.0, 16.0, 16.0, TEXT
+		look.icon C, Muted ? "muted" : "volume", Sx + 32.0, 16.0, 16.0, TEXT
 		if Battery.length > 0 {
-			look.icon C, "battery", Sx + 56.0, 16.0, 16.0, power.charging ? GOOD : TEXT
+			look.icon C, "battery", Sx + 56.0, 16.0, 16.0, Charging ? GOOD : TEXT
 			C.set_color TEXT
 			C.write Sx + 78.0, 16.0, Battery
 		}
