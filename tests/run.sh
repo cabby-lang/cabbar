@@ -88,7 +88,9 @@ wait_until() {
 	done
 }
 
-cabpatch -s "$CABBAR" >"$LOG" 2>&1 &
+# (settings of its own: none, so Cabpatch's own gap and keys, not a first config's)
+printf 'int main {\n\treturn 0\n}\n' >"$XDG_RUNTIME_DIR/settings.cby"
+cabpatch -c "$XDG_RUNTIME_DIR/settings.cby" -s "$CABBAR" >"$LOG" 2>&1 &
 PID=$!
 export WAYLAND_DISPLAY=wayland-0
 
