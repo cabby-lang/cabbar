@@ -71,6 +71,32 @@ Workspaces, Screens, Programs and Cabpatch), asked of Cabpatch each time,
 so what config.cby binds is there too. Type to find one; Enter does what
 the lit one does; Escape closes it.
 
+**The session** (`cabbar session`): Lock, Log out, Restart and Power
+off, a card each over the dimmed screen; Left and Right choose, Enter does
+it, Escape closes it.
+
+**A wallpaper** (`cabbar wallpaper PICTURE`): the picture behind the
+windows on every screen, as big as covers it. Cabpatch's Cabby style
+starts it with `~/.config/backgrounds/current_background.jpg`.
+
+### Cabpatch's minimal style
+
+For Cabpatch's minimal style (as a fresh Sway looks), cabbar has a plainer
+side:
+
+* `cabbar minimal`: a bar as Sway's own: the workspaces as boxes, and a
+  line of what the computer's doing (`W: home | VOL 64% | BAT 82% |
+  2026-12-07 05:50`), in a monospace font, square, in Sway's colors.
+* `cabbar menu`: a menu of programs along the top, as dmenu_run: every
+  program on PATH, those started from it most recently first; type to
+  narrow them, Left and Right to choose, Enter to start one (or what's
+  typed, as a command), Escape to close.
+* `cabbar menu --session`: the same, of lock, log out, restart and power
+  off.
+
+Cabpatch's first start asks which style (or `cabpatch --style minimal`,
+`--style cabby`), and writes a config.cby that starts the right ones.
+
 ## Tests
 
 `make test` runs each panel on its own by a script and clicks it

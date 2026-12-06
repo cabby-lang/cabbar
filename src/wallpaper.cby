@@ -1,0 +1,83 @@
+// wallpaper.cby -- `cabbar wallpaper PICTURE`: the picture behind every
+// window, on each screen, as big as covers it (its middle kept, its shape
+// kept). A picture that isn't there: nothing's drawn, and Cabpatch's
+// background color shows.
+
+use gui
+use files
+use shell
+use images
+use directories
+
+// a path with ~ for the home folder, as the shell would have it
+str wallpaper.expanded const str &Path {
+	if Path.starts_with "~/" {
+		return directories.home + Path[1 to]
+	}
+	return Path.copy
+}
+
+object wallpaper : gui.window {
+	gui.canvas C
+	str Screen
+	str Picture              // the picture asked for
+	str Ready                // it, made the screen's size ("": not yet)
+	int ReadyWidth
+	int ReadyHeight
+
+	void build {
+		set_title "cabbar-wallpaper"
+		set_panel "all"
+		set_layer "background"
+		set_room -1
+		set_keyboard "none"
+		set_background "transparent"
+		if Screen.length > 0 {
+			str On = Screen.copy
+			set_screen On
+		}
+		C = add_canvas 0, 0
+		C.on_draw draw
+	}
+
+	// the picture, covering W by H, saved where it can be drawn from (once a size)
+	void make_ready int W, int H {
+		ReadyWidth = W
+		ReadyHeight = H
+		Ready = ""
+		if !files.exists(Picture) || !gui.is_picture(Picture) || W <= 0 || H <= 0 {
+			return
+		}
+		images.picture P = images.load Picture
+		double Scale = (double)W / (double)P.width
+		if (double)H / (double)P.height > Scale {
+			Scale = (double)H / (double)P.height
+		}
+		int ScaledW = (int)((double)P.width * Scale + 0.5)
+		int ScaledH = (int)((double)P.height * Scale + 0.5)
+		if ScaledW < W {
+			ScaledW = W
+		}
+		if ScaledH < H {
+			ScaledH = H
+		}
+		images.picture Big = P.scaled ScaledW, ScaledH
+		int FromX = (ScaledW - W) / 2
+		int FromY = (ScaledH - H) / 2
+		images.picture Fit = Big.cropped FromX, FromY, W, H
+		str Dir = shell.has("XDG_RUNTIME_DIR") ? shell.get("XDG_RUNTIME_DIR") : "/tmp"
+		str Name = Screen.length > 0 ? Screen.replace("/", "_") : "screen"
+		Ready = Dir + "/cabbar-wallpaper-" + Name + "-" + W.text + "x" + H.text + ".png"
+		Fit.save Ready
+	}
+
+	void draw {
+		if C.width != ReadyWidth || C.height != ReadyHeight {
+			make_ready C.width, C.height
+		}
+		C.fill_with "transparent"
+		if Ready.length > 0 {
+			C.image 0, 0, Ready
+		}
+	}
+}
