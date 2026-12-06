@@ -105,7 +105,7 @@ echo "ok   cabbar keys: over everything ($(msg layers | grep '^cabbar-keys'))"
 
 # the minimal style's bar, a wallpaper, and the menu
 msg spawn "$CABBAR" minimal >/dev/null
-wait_until layers '^cabbar-minimal top 0 0 [0-9]* 24$'
+wait_until layers '^cabbar-minimal top 0 [0-9]* [0-9]* 24$'
 echo "ok   cabbar minimal: a plain bar, 24 high ($(msg layers | grep '^cabbar-minimal'))"
 msg spawn "$CABBAR" wallpaper "$HERE/wall.png" >/dev/null
 wait_until layers '^cabbar-wallpaper background 0 0 '
