@@ -1,0 +1,74 @@
+// Each of cabbar's panels on its own, with things to show, for a test
+// script to click and take pictures of (tests/run.sh, with no screen):
+//
+//	cabby tests/panels.cby popups|notifications|control|keys
+
+use local ../src/look
+use local ../src/notices
+use local ../src/control
+use local ../src/keyhelp
+
+list notice samples {
+	list notice Out
+	list str Apps = {"Music Bus", "Thunderbird", "FindApps", "Cabpatch"}
+	list str Summaries = {"Recording saved", "Ana: Thursday lesson", "3 updates ready", "Settings reloaded"}
+	list str Bodies = {"Lesson 12, guitar take 3 (4:12)", "Could we move Thursday's lesson to four o'clock? The <b>school</b> run's changed &amp; I can't get there by three. Let me know what works for you.", "firefox, mesa and wlroots0.20", "config.cby ran with no mistakes"}
+	list long Ago = {10, 720, 3600, 7200}
+	for i in 4 {
+		notice N
+		N.Id = (long)i + 1
+		N.App = Apps[i].copy
+		N.Summary = Summaries[i].copy
+		N.Body = notices.plain Bodies[i]
+		N.At = notices.now_seconds - Ago[i]
+		N.Urgency = 1
+		N.Read = i > 0
+		if i == 1 {
+			N.Actions.add "default"
+			N.Actions.add ""
+			N.Actions.add "reply"
+			N.Actions.add "Reply"
+		}
+		Out.add N
+	}
+	return Out
+}
+
+int main int Argc, str Argv[] {
+	str Which = Argc > 1 ? Argv[1].copy : "control"
+	if Which == "popups" {
+		popups P
+		list notice All = samples
+		for i in 2 {
+			P.Shown.add All[i].copy
+		}
+		P.set_size POPUP_WIDTH, P.height_for(2)
+		P.run
+		println "asked:", P.Asked
+	} else if Which == "notifications" {
+		tray T
+		T.Items = samples
+		T.Items[1].Open = true
+		T.Serving = true
+		T.run
+		println "asked:", T.Asked
+	} else if Which == "keys" {
+		keyhelp K
+		// Cabpatch's own keys, as `cabpatch msg keys` says them
+		list str Keys = {"Super+Return spawn ${TERMINAL:-foot}", "Super+d spawn cabbar launcher", "Super+q close", "Super+j focus next", "Super+k focus prev", "Super+Shift+j swap next", "Super+Shift+Return master", "Super+h ratio -0.05", "Super+l ratio +0.05", "Super+f fullscreen", "Super+space float", "Super+Shift+e exit", "Super+Shift+c reload", "Super+period screen next", "Super+Shift+period move screen next", "Super+b spawn firefox"}
+		for N in 9 {
+			Keys.add "Super+" + (N + 1).text + " workspace " + (N + 1).text
+		}
+		for N in 9 {
+			Keys.add "Super+Shift+" + (N + 1).text + " move " + (N + 1).text
+		}
+		K.Lines = Keys
+		K.set_size 800, 900
+		K.run
+	} else {
+		control C
+		C.run
+		println "asked:", C.Asked
+	}
+	return 0
+}

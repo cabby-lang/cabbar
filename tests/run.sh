@@ -1,0 +1,102 @@
+#!/bin/sh
+# cabbar's tests, with no screen:
+#
+#  1. its panels on their own (tests/panels.cby), clicked by a script:
+#     the popups, the notifications' list, the control centre, the keys;
+#  2. the notification server, on a session bus of its own (if there's
+#     dbus-run-session and gdbus): notifications given numbers, closed, and
+#     the bell's dot;
+#  3. as Cabpatch's bar: Cabpatch headless (pixman), cabbar drawn with
+#     Mesa's software OpenGL, and what Cabpatch says about it checked: a
+#     layer surface along the top, windows tiled below it, and the keys.
+#
+#   tests/run.sh ./cabbar [where-to-put-the-pictures]
+set -eu
+
+CABBAR=${1:-./cabbar}
+case $CABBAR in /*) ;; *) CABBAR=$PWD/$CABBAR ;; esac
+SHOTS=${2:-}
+HERE=$(cd "$(dirname "$0")" && pwd)
+command -v cabpatch >/dev/null || { echo "run.sh: needs cabpatch"; exit 1; }
+command -v foot >/dev/null || { echo "run.sh: needs foot"; exit 1; }
+
+XDG_RUNTIME_DIR=$(mktemp -d)
+chmod 700 "$XDG_RUNTIME_DIR"
+export XDG_RUNTIME_DIR XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
+export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1
+export LANG=C.UTF-8 LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEO_DRIVER=wayland
+unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
+LOG=$XDG_RUNTIME_DIR/log
+PID=
+FAILED=0
+finish() {
+	[ -n "$PID" ] && kill "$PID" 2>/dev/null || true
+	[ "$FAILED" = 0 ] || { echo "--- the log"; cat "$LOG"; }
+	rm -rf "$XDG_RUNTIME_DIR"
+}
+trap finish EXIT
+fail() { echo "FAIL: $*"; FAILED=1; exit 1; }
+shot() { [ -n "$SHOTS" ] && echo "shot $SHOTS/$1.png;" || true; }
+
+# ---- 1. the panels on their own
+panel() {
+	CABBY_GUI_SCRIPT="wait 200; $2 close" env -u SDL_VIDEO_DRIVER cabby "$HERE/panels.cby" "$1" 2>&1 | grep -v '^cabpatch:' || true
+}
+out=$(panel notifications "$(shot notifications) press 1 270 18;")
+echo "$out" | grep -q "asked: quiet" || fail "the notifications' Quiet switch: $out"
+out=$(panel notifications "press 1 405 60;")
+echo "$out" | grep -q "asked: dismiss 1" || fail "a notification's X: $out"
+out=$(panel notifications "press 1 40 288;")
+echo "$out" | grep -q "asked: action 2 default" || fail "an opened notification's Open: $out"
+echo "ok   the notifications' list: Quiet, a card's X, and its Open"
+out=$(panel popups "$(shot popups) press 1 200 50;")
+echo "$out" | grep -q "asked: open 1" || fail "a popup clicked: $out"
+echo "ok   a popup clicked opens it"
+out=$(panel control "$(shot control) press 1 100 100;")
+echo "$out" | grep -q "asked: quiet" || fail "the control centre's Quiet: $out"
+echo "ok   the control centre: Quiet"
+panel keys "$(shot keys) key s; key c; key r; key e; key e; key n; wait 50; $(shot keys-found)" >/dev/null
+echo "ok   the keys, and searching them"
+
+# ---- 2. the notification server, on a bus of its own
+if command -v dbus-run-session >/dev/null && command -v gdbus >/dev/null; then
+	out=$(env -u SDL_VIDEO_DRIVER dbus-run-session -- "$HERE/notifications.sh" "$CABBAR" "$SHOTS" 2>&1 | grep -v 'fd limit\|^cabpatch:\|cabpatch: not found') || true
+	echo "$out" | grep -q "('cabbar'," || fail "the server answers GetServerInformation: $out"
+	echo "$out" | grep -q "(uint32 1,)" && echo "$out" | grep -q "(uint32 2,)" || fail "notifications given numbers: $out"
+	echo "$out" | grep -q "NotificationClosed (uint32 1, uint32 3)" || fail "closed, with the signal: $out"
+	echo "ok   the notification server: numbers given, closed with its signal"
+else
+	echo "(no dbus-run-session or gdbus: the notification server not tested)"
+fi
+msg() { cabpatch msg "$@"; }
+wait_until() {
+	what=$1
+	shift
+	n=0
+	until msg "$what" 2>/dev/null | grep -q "$@"; do
+		[ "$n" -lt 100 ] || fail "waited for '$*' in $what: $(msg "$what" 2>/dev/null)"
+		sleep 0.1
+		n=$((n + 1))
+	done
+}
+
+cabpatch -s "$CABBAR" >"$LOG" 2>&1 &
+PID=$!
+export WAYLAND_DISPLAY=wayland-0
+
+wait_until layers '^cabbar top 0 0 [0-9]* 48$'
+echo "ok   cabbar: a bar along the top, 48 high ($(msg layers | grep '^cabbar'))"
+
+msg spawn foot --app-id one >/dev/null
+wait_until windows '^one 1 8 56 '
+echo "ok   a window tiled below it"
+
+msg spawn "$CABBAR" keys >/dev/null
+wait_until layers '^cabbar-keys '
+echo "ok   cabbar keys: over everything ($(msg layers | grep '^cabbar-keys'))"
+
+msg workspace 2 >/dev/null
+sleep 0.5
+kill -0 "$(pgrep -f "$CABBAR" | head -1)" 2>/dev/null || fail "cabbar carries on as workspaces change"
+echo "ok   cabbar told of changes, and carrying on"
+echo "all passed"

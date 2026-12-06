@@ -1,0 +1,404 @@
+// notices.cby -- notifications: what one is, the cards they're shown on,
+// and the two panels that show them. cabbar is the desktop's notification
+// server (org.freedesktop.Notifications, in cabbar.cby): a notification
+// comes as a popup at the top right, for a few seconds, and stays in the
+// list the bell opens until it's dismissed.
+
+use gui
+use dates
+use time
+use local look
+
+const int POPUP_WIDTH = 380
+const int POPUP_CARD = 96        // a popup's card: the app, the summary, a line of the body
+const int MOST_POPUPS = 3
+const int TRAY_WIDTH = 420
+const int TRAY_TALLEST = 720
+
+struct notice {
+	long Id
+	str App
+	str Summary
+	str Body              // as plain text: its markup taken out
+	list str Actions      // the program's: a key, its label, a key, its label...
+	long At               // when it came, in seconds since 1970
+	long Until            // when its popup goes, in milliseconds (0: when it's dismissed)
+	int Urgency           // 0 low, 1 normal, 2 critical
+	bool Read
+	bool Open             // its card opened in the list: all of it, and its buttons
+}
+
+// a body with its markup (<b>, <a href=...>, &amp;) taken out
+str notices.plain const str &Body {
+	str Out = ""
+	bool InTag = false
+	for i in Body.length {
+		char C = Body[i]
+		if C == '<' {
+			InTag = true
+		} else if C == '>' {
+			InTag = false
+		} else if !InTag {
+			Out = Out + Body[i to i]
+		}
+	}
+	return Out.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace "&amp;", "&"
+}
+
+// now, in seconds since 1970, and in milliseconds
+long notices.now_seconds {
+	return (long)time.now / 1000000000
+}
+
+long notices.now_ms {
+	return (long)time.now / 1000000
+}
+
+// how long ago, as a card says it: "now", "12 min", "1 h", "Yesterday", "3 Dec"
+str notices.ago long At {
+	long Seconds = notices.now_seconds - At
+	if Seconds < 60 {
+		return "now"
+	} else if Seconds < 3600 {
+		return (Seconds / 60).text + " min"
+	} else if Seconds < 86400 {
+		return (Seconds / 3600).text + " h"
+	} else if Seconds < 2 * 86400 {
+		return "Yesterday"
+	}
+	moment M = (moment)(At * 1000000000)
+	return M.local.format "d mmm"
+}
+
+// Text in lines that fit in Width (in the font set now), at most Most of
+// them, the last cut short with "…" if there's more
+list str notices.wrap gui.canvas &C, const str &Text, double Width, int Most {
+	list str Lines
+	for Para in Text.split "\n" {
+		str Line = ""
+		for Word in Para.split " " {
+			str Tried = Line.length > 0 ? Line + " " + Word : Word.copy
+			if C.text_width(Tried) <= Width || Line.length == 0 {
+				Line = Tried
+			} else {
+				Lines.add Line.copy
+				Line = Word.copy
+			}
+		}
+		Lines.add Line.copy
+	}
+	if Lines.length > Most {
+		list str Kept
+		for i in Most {
+			Kept.add Lines[i].copy
+		}
+		long Last = Most - 1
+		Kept[Last] = look.fitted C, Kept[Last] + " " + Lines[Most], Width
+		if !Kept[Last].ends_with("…") {
+			Kept[Last] = Kept[Last] + "…"
+		}
+		return Kept
+	}
+	return Lines
+}
+
+// a notice's label for an action: "Open" for the program's default one
+str notices.label const str &Key, const str &Label {
+	if Key == "default" {
+		return "Open"
+	}
+	return Label.length > 0 ? Label.copy : Key.copy
+}
+
+// ---- the popups: the newest few, at the top right, until they go
+
+object popups : gui.window {
+	gui.canvas C
+	list notice Shown        // newest first
+	str Asked                // for the bar: "dismiss 12", "open 12"
+
+	void build {
+		set_title "cabbar-popups"
+		set_panel "top right"
+		set_layer "overlay"
+		set_margins BAR_HEIGHT + 8, 8, 0, 0
+		set_room -1
+		set_keyboard "none"
+		set_size POPUP_WIDTH, height_for((int)Shown.length)
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+	}
+
+	// how high it is for N cards
+	int height_for int N {
+		return N <= 0 ? POPUP_CARD : N * (POPUP_CARD + 8) - 8
+	}
+
+	void draw {
+		C.fill_with "transparent"
+		double Y = 0.0
+		for i in Shown.length {
+			draw_card Y, i
+			Y += (double)(POPUP_CARD + 8)
+		}
+	}
+
+	void draw_card double Y, long I {
+		notice N = Shown[I].copy
+		double W = (double)POPUP_WIDTH
+		str Edge = N.Urgency == 2 ? DANGER.copy : BORDER.copy
+		look.card_edged C, 0.0, Y, W, (double)POPUP_CARD, Edge
+		look.icon C, "bell", 16.0, Y + 15.0, 14.0, SUBTEXT
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write 38.0, Y + 13.0, look.fitted(C, N.App, W - 140.0)
+		str When = notices.ago N.At
+		C.write W - 40.0 - C.text_width(When), Y + 13.0, When
+		look.icon C, "close", W - 30.0, Y + 13.0, 14.0, SUBTEXT
+		C.set_font "Sans Bold 14"
+		C.set_color TEXT
+		C.write 16.0, Y + 36.0, look.fitted(C, N.Summary, W - 32.0)
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write 16.0, Y + 60.0, look.fitted(C, N.Body.replace("\n", " "), W - 32.0)
+	}
+
+	// the X dismisses it; anywhere else on it opens it (its default action)
+	void clicked {
+		int I = C.mouse_y / (POPUP_CARD + 8)
+		if I < 0 || I >= (int)Shown.length {
+			return
+		}
+		double InY = (double)C.mouse_y - (double)(I * (POPUP_CARD + 8))
+		bool OnX = (double)C.mouse_x >= (double)POPUP_WIDTH - 40.0 && InY < 36.0
+		Asked = (OnX ? "dismiss " : "open ") + Shown[I].Id.text
+	}
+}
+
+// ---- the list the bell opens: every notification not dismissed
+
+object tray : gui.window {
+	gui.canvas C
+	list notice Items        // newest first
+	bool Quiet               // popups held (critical ones still come)
+	bool Serving             // cabbar is the notification server (another program may be)
+	int Scroll               // pixels scrolled down
+	str Asked                // for the bar: "quiet", "clear", "dismiss 12", "toggle 12", "action 12 KEY"
+	list str Zones           // what each zone does, as Asked says it
+	list double ZoneX
+	list double ZoneY
+	list double ZoneW
+	list double ZoneH
+
+	void build {
+		set_title "cabbar-notifications"
+		set_panel "top right"
+		set_margins BAR_HEIGHT + 8, 8, 0, 0
+		set_room -1
+		set_keyboard "on_click"
+		set_size TRAY_WIDTH, 120
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_wheel wheeled
+		set_size TRAY_WIDTH, wanted
+	}
+
+	list double Heights      // each card's, as last drawn (text is measured drawing)
+
+	void mark double X, double Y, double W, double H, const str &Does {
+		ZoneX.add X
+		ZoneY.add Y
+		ZoneW.add W
+		ZoneH.add H
+		Zones.add Does.copy
+	}
+
+	// a card's height: one line of body closed; all of it, and buttons, open
+	double card_height long I {
+		if !Items[I].Open {
+			return 92.0
+		}
+		if I < Heights.length {
+			return Heights[I]
+		}
+		return 92.0
+	}
+
+	// each card's height, measured (in on_draw)
+	void measure {
+		Heights.clear
+		C.set_font "Sans 13"
+		for i in Items.length {
+			if !Items[i].Open {
+				Heights.add 92.0
+				continue
+			}
+			str Body = Items[i].Body.copy
+			list str Lines = notices.wrap C, Body, (double)TRAY_WIDTH - 32.0, 12
+			Heights.add 66.0 + 20.0 * (double)Lines.length + 48.0
+		}
+	}
+
+	// how high it all is
+	int wanted {
+		double H = 44.0
+		if Items.length == 0 {
+			H += 72.0
+		}
+		for i in Items.length {
+			H += card_height(i) + 8.0
+		}
+		if !Serving {
+			H += 52.0
+		}
+		int Whole = (int)H
+		return Whole > TRAY_TALLEST ? TRAY_TALLEST : Whole
+	}
+
+	void draw {
+		Zones.clear
+		ZoneX.clear
+		ZoneY.clear
+		ZoneW.clear
+		ZoneH.clear
+		C.fill_with "transparent"
+		measure
+		// as high as its cards: asked for, and drawn again when it's so
+		int Want = wanted
+		if Want != height {
+			set_size TRAY_WIDTH, Want
+		}
+		double W = (double)TRAY_WIDTH
+		// the heading: Quiet, and Clear all
+		C.set_font "Sans Bold 16"
+		C.set_color TEXT
+		C.write 4.0, 9.0, "Notifications"
+		C.set_font "Sans 13"
+		double ClearW = C.text_width("Clear all") + 28.0
+		double ClearX = W - ClearW
+		look.card_at C, ClearX, 0.0, ClearW, 36.0
+		C.set_color TEXT
+		look.write_centered C, ClearX + ClearW / 2.0, 9.0, "Clear all"
+		mark ClearX, 0.0, ClearW, 36.0, "clear"
+		double QuietW = 12.0 + C.text_width("Quiet") + 10.0 + 36.0 + 12.0
+		double QuietX = ClearX - 8.0 - QuietW
+		look.card_at C, QuietX, 0.0, QuietW, 36.0
+		C.set_color TEXT
+		C.write QuietX + 12.0, 9.0, "Quiet"
+		look.switch C, QuietX + QuietW - 48.0, 8.0, Quiet
+		mark QuietX, 0.0, QuietW, 36.0, "quiet"
+		double Y = 44.0 - (double)Scroll
+		if !Serving {
+			look.card_at C, 0.0, Y, W, 44.0
+			C.set_color NEEDS_YOU
+			C.write 16.0, Y + 13.0, look.fitted(C, "Another program is showing notifications", W - 32.0)
+			Y += 52.0
+		}
+		if Items.length == 0 {
+			look.card_at C, 0.0, Y, W, 64.0
+			C.set_color SUBTEXT
+			look.write_centered C, W / 2.0, Y + 22.0, Quiet ? "Nothing new: quiet" : "Nothing new"
+		}
+		for i in Items.length {
+			double H = card_height i
+			if Y + H > 44.0 && Y < (double)C.height {
+				draw_card Y, H, i
+			}
+			Y += H + 8.0
+		}
+	}
+
+	void draw_card double Y, double H, long I {
+		double W = (double)TRAY_WIDTH
+		bool Open = Items[I].Open
+		str Edge = Open ? ACCENT.copy : (Items[I].Urgency == 2 ? DANGER.copy : BORDER.copy)
+		look.card_edged C, 0.0, Y, W, H, Edge
+		mark 0.0, Y, W, H, "toggle " + Items[I].Id.text
+		look.icon C, "bell", 16.0, Y + 15.0, 14.0, Items[I].Read ? SUBTEXT : ACCENT
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write 38.0, Y + 13.0, look.fitted(C, Items[I].App, W - 140.0)
+		str When = notices.ago Items[I].At
+		C.write W - 44.0 - C.text_width(When), Y + 13.0, When
+		look.icon C, "close", W - 32.0, Y + 13.0, 14.0, SUBTEXT
+		mark W - 40.0, Y, 40.0, 36.0, "dismiss " + Items[I].Id.text
+		C.set_font "Sans Bold 14"
+		C.set_color TEXT
+		C.write 16.0, Y + 36.0, look.fitted(C, Items[I].Summary, W - 32.0)
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		if !Open {
+			C.write 16.0, Y + 60.0, look.fitted(C, Items[I].Body.replace("\n", " "), W - 32.0)
+			return
+		}
+		double LineY = Y + 60.0
+		for Line in notices.wrap C, Items[I].Body, W - 32.0, 12 {
+			C.write 16.0, LineY, Line
+			LineY += 20.0
+		}
+		// its buttons: the program's actions, then Mark as read
+		double X = 16.0
+		double ButtonY = Y + H - 46.0
+		list str A = Items[I].Actions.copy
+		long k = 0
+		bool First = true
+		while k + 1 < A.length {
+			str Label = notices.label A[k], A[k + 1]
+			C.set_font First ? "Sans Bold 13" : "Sans 13"
+			double ButtonW = C.text_width(Label) + 28.0
+			if X + ButtonW > W - 16.0 {
+				break
+			}
+			look.button C, X, ButtonY, ButtonW, Label, First ? ACCENT : BORDER, First ? ON_ACCENT : TEXT
+			mark X, ButtonY, ButtonW, 32.0, "action " + Items[I].Id.text + " " + A[k]
+			X += ButtonW + 8.0
+			First = false
+			k += 2
+		}
+		C.set_font "Sans 13"
+		double ReadW = C.text_width("Mark as read") + 28.0
+		if X + ReadW <= W - 16.0 {
+			look.button C, X, ButtonY, ReadW, "Mark as read", BORDER, TEXT
+			mark X, ButtonY, ReadW, 32.0, "dismiss " + Items[I].Id.text
+		}
+	}
+
+	// what's clicked: the smallest zone there (a button over its card)
+	void clicked {
+		double X = (double)C.mouse_x
+		double Y = (double)C.mouse_y
+		long i = Zones.length - 1
+		while i >= 0 {
+			bool In = X >= ZoneX[i] && X < ZoneX[i] + ZoneW[i] && Y >= ZoneY[i] && Y < ZoneY[i] + ZoneH[i]
+			if In {
+				Asked = Zones[i].copy
+				return
+			}
+			i--
+		}
+	}
+
+	void wheeled {
+		double Steps = C.wheel_steps
+		int Most = 0
+		double All = 44.0
+		for i in Items.length {
+			All += card_height(i) + 8.0
+		}
+		if All > (double)C.height {
+			Most = (int)(All - (double)C.height)
+		}
+		Scroll -= (int)(Steps * 60.0)
+		if Scroll < 0 {
+			Scroll = 0
+		}
+		if Scroll > Most {
+			Scroll = Most
+		}
+		C.redraw
+	}
+}

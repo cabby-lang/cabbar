@@ -4,6 +4,84 @@ A bar for [Cabpatch](https://github.com/cabby-lang/cabpatch), written in
 [Cabby](https://github.com/cabby-lang/cabby): workspaces, the time and the
 calendar, a launcher, a control centre (sound, the screen, Wi-Fi,
 Bluetooth, the battery, what's playing), notifications, and help with the
-keys, in one look.
+keys, in one look: dark cards with round corners, one accent, and icons
+drawn in lines of one weight.
 
-Just begun.
+## Building
+
+Cabby 1.84.0 or newer (its gui windows as panels, which change size
+while they show), with SDL 3:
+
+```
+make
+```
+
+## Using it
+
+In Cabpatch's settings, `~/.config/cabpatch/config.cby`:
+
+```
+cabpatch.spawn "/path/to/cabbar"
+cabpatch.bind "Super+d", "spawn /path/to/cabbar launcher"
+cabpatch.bind "Super+slash", "spawn /path/to/cabbar keys"
+```
+
+Stop any other notification program first (mako, dunst, swaync): cabbar
+shows notifications itself.
+
+A bar goes along the top of each screen:
+
+* **Left:** the workspaces, the screen's own in blue; a click shows one.
+* **Middle:** the time and date; a click opens the calendar (the arrows
+  page through the months).
+* **Right:** the launcher, the on-screen keyboard, notifications, and the
+  control centre's button, which shows Wi-Fi, the sound and the battery.
+
+The bar hears from Cabpatch when anything changes (`cabpatch msg
+subscribe`), so it's never behind.
+
+**The launcher** (`cabbar launcher`, or the bar's button): the programs
+started most come first; type to find one by its name or command, Up and
+Down to choose, Enter to start it, Escape to close.
+
+**Notifications.** cabbar is the desktop's notification server
+(org.freedesktop.Notifications), so `notify-send` and every program's
+notifications come to it. Each comes as a card at the top right for five
+seconds (or as long as the program asks; an urgent one stays until it's
+dismissed), up to three at once. A click on one does what the program
+offers first (opens the mail, say); its ✕ dismisses it. The bell shows a
+dot for those not seen, and opens the list of them: a click on a card
+opens it, all of it and the program's buttons (**Open**, **Reply**...)
+with **Mark as read**; **Quiet** holds the popups (urgent ones still
+come), and **Clear all** dismisses them all.
+
+**The control centre** (the status button): tiles for Wi-Fi (through
+NetworkManager's `nmcli`), Bluetooth, Quiet and the screens; the volume
+and the screen's brightness as sliders (drag them, click them, or turn
+the wheel over them; the speaker icon mutes); what's playing, with its
+buttons (any MPRIS player: Spotify, Firefox, mpv...); the battery (or
+how long it's been on), the processor, the memory and the disk; what's
+printing; and Settings (Cabpatch's config.cby), Lock (`swaylock`), Log
+out, Restart and Power off, the last three asked twice. It's as high as
+what it has to show.
+
+**The keys** (`cabbar keys`, bound to Super+slash above): every key
+Cabpatch has bound, as a person says it, in groups (Windows,
+Workspaces, Screens, Programs and Cabpatch), asked of Cabpatch each time,
+so what config.cby binds is there too. Type to find one; Enter does what
+the lit one does; Escape closes it.
+
+## Tests
+
+`make test` runs each panel on its own by a script and clicks it
+(tests/panels.cby); makes cabbar the notification server on a D-Bus
+session of its own and sends it notifications with `gdbus`; and starts
+Cabpatch with no screen and cabbar as its bar, and checks that it's a bar
+along the top that windows tile below, and that `cabbar keys` comes up
+over everything. GitHub runs it on Arch, and keeps the pictures it takes.
+
+## Still to come
+
+The weather card; Wi-Fi networks and Bluetooth devices to choose from
+(each tile's own list); notifications' icons and their history kept
+between sessions.
