@@ -90,6 +90,11 @@ wait_until() {
 
 # (settings of its own: none, so Cabpatch's own gap and keys, not a first config's)
 printf 'int main {\n\treturn 0\n}\n' >"$XDG_RUNTIME_DIR/settings.cby"
+# (a D-Bus session of its own, so the bar answers `cabbar launcher` and the rest)
+if command -v dbus-daemon >/dev/null; then
+	DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)
+	export DBUS_SESSION_BUS_ADDRESS
+fi
 cabpatch -c "$XDG_RUNTIME_DIR/settings.cby" -s "$CABBAR" >"$LOG" 2>&1 &
 PID=$!
 export WAYLAND_DISPLAY=wayland-0
@@ -104,6 +109,38 @@ echo "ok   a window tiled below it"
 msg spawn "$CABBAR" keys >/dev/null
 wait_until layers '^cabbar-keys '
 echo "ok   cabbar keys: over everything ($(msg layers | grep '^cabbar-keys'))"
+
+# the launcher, then the session: one at a time, and the session staying
+# (a picture of a white window under it: dimmed while it's there)
+if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+	pixel() { grim -g "$1,$2 1x1" -t ppm - 2>/dev/null | tail -c 3 | od -An -tu1 | awk '{ print $1 }'; }
+	msg spawn foot --app-id white -o colors.background=ffffff >/dev/null
+	wait_until windows '^white '
+	set -- $(msg windows | grep '^white ')
+	X=$(( $3 + $5 / 4 ))
+	Y=$(( $4 + $6 - 40 ))
+	sleep 0.5
+	[ "$(pixel $X $Y)" -gt 200 ] || fail "the white window, white ($(pixel $X $Y))"
+	"$CABBAR" launcher || fail "cabbar launcher, asking the bar"
+	wait_until layers '^cabbar-launcher overlay'
+	"$CABBAR" session || fail "cabbar session, asking the bar"
+	wait_until layers '^cabbar-session overlay'
+	n=0
+	while msg layers | grep -q '^cabbar-launcher'; do
+		[ "$n" -lt 50 ] || fail "the launcher gone when the session's shown: $(msg layers)"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	for after in 1 3; do
+		sleep $after
+		msg layers | grep -q '^cabbar-session overlay' || fail "the session still there after ${after}s: $(msg layers)"
+		[ "$(pixel $X $Y)" -lt 128 ] || fail "the session showing after ${after}s: the white window under it dimmed ($(pixel $X $Y))"
+	done
+	echo "ok   the launcher, then the session: one at a time, the session showing and staying"
+	pkill -f "foot --app-id white" || true
+else
+	echo "(no grim, or no D-Bus session: the launcher and session not checked)"
+fi
 
 # the minimal style's bar, a wallpaper, and the menu
 msg spawn "$CABBAR" minimal >/dev/null

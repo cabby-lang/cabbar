@@ -329,7 +329,12 @@ object bar : gui.window {
 		str Name = Bus.call_name
 		if Bus.call_interface == "org.cabby.Cabbar" {
 			// Show "launcher", "keys", "session", "control", "bell"
-			if Name == "Show" && Values.length == 1 {
+			list str Shows = {"launcher", "keys", "session", "control", "bell"}
+			bool Known = Values.length == 1 && Shows.contains(Values[0].str)
+			if Name == "Show" && !Known {
+				// (not one this bar shows, as the minimal style's menu: the one asking shows its own)
+				Bus.fail "org.cabby.Cabbar.Error.NotHere", "this bar doesn't show that"
+			} else if Name == "Show" {
 				str What = Values[0].str
 				Bus.reply A   // (answered first: the one asking needn't wait)
 				str On = focused_screen
@@ -594,6 +599,16 @@ object bar : gui.window {
 		close_panels
 		Calendar.hide
 		Away.hide
+		// (one at a time: the launcher's gone when the session's shown)
+		if What != "launcher" {
+			Launch.hide
+		}
+		if What != "keys" {
+			Keys.hide
+		}
+		if What != "session" {
+			Leave.hide
+		}
 		if What == "launcher" {
 			Launch.fresh
 			if On.length > 0 {
