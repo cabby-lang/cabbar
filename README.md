@@ -16,6 +16,16 @@ while they show), with SDL 3:
 make
 ```
 
+## Installing it
+
+```
+make && sudo make install       # into /usr/local/bin (PREFIX=/usr for /usr/bin)
+```
+
+with Cabby, Cabpatch and CabRider installed the same way (Cabpatch's
+README has all four in order), so each finds the others by name.
+`sudo make uninstall` takes it out again.
+
 ## Using it
 
 In Cabpatch's settings, `~/.config/cabpatch/config.cby`:
