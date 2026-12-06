@@ -98,7 +98,12 @@ if command -v dbus-daemon >/dev/null; then
 	DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)
 	export DBUS_SESSION_BUS_ADDRESS
 fi
-cabpatch -c "$XDG_RUNTIME_DIR/settings.cby" -s "$CABBAR" >"$LOG" 2>&1 &
+# (under gdb if it's there: a crash shows where it was)
+BAR="$CABBAR"
+if command -v gdb >/dev/null; then
+	BAR="gdb -q -batch -ex run -ex bt -ex 'info threads' --args $CABBAR"
+fi
+cabpatch -c "$XDG_RUNTIME_DIR/settings.cby" -s "$BAR" >"$LOG" 2>&1 &
 PID=$!
 export WAYLAND_DISPLAY=wayland-0
 
