@@ -97,7 +97,7 @@ object plain_bar : gui.window {
 		Workspaces = cabpatch.workspaces
 		Status = plain.status StatusLine
 		StatusWatch.on_line status_changed
-		StatusWatch.start "exec \"$CABBAR\" status"
+		StatusWatch.start "\"$CABBAR\" status & read -r Done; kill $! 2>/dev/null"
 		if First {
 			serve
 		}

@@ -1,0 +1,180 @@
+// icons.cby -- a program's icon, found as the desktop finds it: in the
+// icon theme chosen (GTK's setting, as Papirus is chosen), the themes it
+// inherits from, then hicolor (where programs put their own), then
+// /usr/share/pixmaps. In each, the sizes nearest 32 pixels first, and an
+// SVG (drawn sharp at any size) before a PNG. An icon given as a file
+// (Icon=/home/me/kiln/kiln.png) is that file.
+
+use files
+use directories
+use shell
+
+// the folders icon themes are in, the user's first
+list str icons.bases {
+	list str Bases
+	str Data = shell.has("XDG_DATA_HOME") ? shell.get("XDG_DATA_HOME") : directories.home + "/.local/share"
+	Bases.add Data + "/icons"
+	Bases.add directories.home + "/.icons"
+	str Dirs = shell.has("XDG_DATA_DIRS") ? shell.get("XDG_DATA_DIRS") : "/usr/local/share:/usr/share"
+	for Dir in Dirs.split ":" {
+		if Dir.length > 0 && !Bases.contains(Dir + "/icons") {
+			Bases.add Dir + "/icons"
+		}
+	}
+	if !Bases.contains("/usr/share/icons") {
+		Bases.add "/usr/share/icons"
+	}
+	return Bases
+}
+
+// the icon theme chosen: GTK's settings file, else GNOME's setting ("": none)
+str icons.chosen_theme {
+	list str Places
+	Places.add directories.home + "/.config/gtk-4.0/settings.ini"
+	Places.add directories.home + "/.config/gtk-3.0/settings.ini"
+	for Place in Places {
+		if !files.exists(Place) {
+			continue
+		}
+		for Line in files.lines Place {
+			str T = Line.trim
+			if T.starts_with "gtk-icon-theme-name" {
+				list str Parts = T.split "="
+				if Parts.length >= 2 && Parts[1].trim.length > 0 {
+					return Parts[1].trim.replace "\"", ""
+				}
+			}
+		}
+	}
+	list str Ask = {"sh", "-c", "command -v gsettings >/dev/null"}
+	if shell.program_status(Ask) == 0 {
+		str Got = shell.run("gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null || true").trim
+		return Got.replace "'", ""
+	}
+	return ""
+}
+
+// a theme's folders (in each base where it is), then those of the themes it
+// inherits from, once each, then hicolor's
+list str icons.theme_folders const list str &Bases, const str &Theme {
+	list str Folders
+	list str Themes
+	if Theme.length > 0 {
+		Themes.add Theme.copy
+	}
+	int i = 0
+	while i < (int)Themes.length && i < 12 {
+		str Name = Themes[i].copy
+		for Base in Bases {
+			str Folder = Base + "/" + Name
+			if !directories.exists(Folder) {
+				continue
+			}
+			Folders.add Folder.copy
+			str Index = Folder + "/index.theme"
+			if !files.exists(Index) {
+				continue
+			}
+			for Line in files.lines Index {
+				if Line.starts_with "Inherits=" {
+					for Parent in Line[9 to].split "," {
+						str P = Parent.trim
+						if P.length > 0 && P != "hicolor" && !Themes.contains(P) {
+							Themes.add P.copy
+						}
+					}
+				}
+			}
+		}
+		i++
+	}
+	for Base in Bases {
+		str Folder = Base + "/hicolor"
+		if directories.exists(Folder) && !Folders.contains(Folder) {
+			Folders.add Folder.copy
+		}
+	}
+	return Folders
+}
+
+// where in a theme a program's icon may be, nearest 32 pixels first
+list str icons.sizes {
+	list str Sizes
+	list str Named = {"32x32", "scalable", "48x48", "64x64", "128x128", "256x256", "512x512", "24x24", "22x22", "16x16"}
+	for Size in Named {
+		Sizes.add Size + "/apps"
+	}
+	list str Numbered = {"32", "48", "64", "128", "scalable", "24", "16"}
+	for Size in Numbered {
+		Sizes.add "apps/" + Size
+	}
+	return Sizes
+}
+
+// An icon theme's way of finding icons: made once, then asked for each.
+object icon_finder {
+	list str Folders
+	list str Sizes
+	list str Asked           // names asked for, and what was found (a file, or "")
+	list str Found
+	bool Ready
+
+	void prepare {
+		if Ready {
+			return
+		}
+		Ready = true
+		list str Bases = icons.bases
+		str Theme = icons.chosen_theme
+		Folders = icons.theme_folders Bases, Theme
+		Sizes = icons.sizes
+	}
+
+	// the file of an icon by its name (a .desktop file's Icon=), "" if none
+	str find const str &Name {
+		if Name.length == 0 {
+			return ""
+		}
+		for i in Asked.length {
+			if Asked[i] == Name {
+				return Found[i].copy
+			}
+		}
+		prepare
+		str Got = look Name
+		Asked.add Name.copy
+		Found.add Got.copy
+		return Got
+	}
+
+	str look const str &Name {
+		if Name[0] == '/' {
+			return files.exists(Name) ? Name.copy : ""
+		}
+		// (a name given with its ending: "kiln.png")
+		str Bare = Name.copy
+		if Bare.ends_with(".png") || Bare.ends_with(".svg") || Bare.ends_with(".xpm") {
+			Bare = Bare[0 to Bare.length - 5]
+		}
+		for Folder in Folders {
+			for Size in Sizes {
+				str Svg = Folder + "/" + Size + "/" + Bare + ".svg"
+				if files.exists Svg {
+					return Svg
+				}
+				str Png = Folder + "/" + Size + "/" + Bare + ".png"
+				if files.exists Png {
+					return Png
+				}
+			}
+		}
+		list str Endings = {".svg", ".png"}
+		for Ending in Endings {
+			str Pixmap = "/usr/share/pixmaps/" + Bare + Ending
+			if files.exists Pixmap {
+				return Pixmap
+			}
+		}
+		return ""
+	}
+}

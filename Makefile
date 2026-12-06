@@ -7,7 +7,8 @@
 #   make install    into $(PREFIX)/bin (/usr/local/bin)
 #   make uninstall  takes it out again
 #
-# Needs Cabby 1.84.0 or newer (panels that change size while they show, dragging).
+# Needs Cabby 1.85.0 or newer (SVG icons, images.load_fitted; panels that
+# change size while they show, dragging).
 
 CABBY   ?= cabby
 PREFIX  ?= /usr/local

@@ -84,7 +84,7 @@ object control : gui.window {
 		HasWifi = shell.program_status({"sh", "-c", "command -v nmcli >/dev/null"}) == 0
 		WifiOn = WifiName.length > 0
 		if HasWifi && !WifiOn {
-			WifiOn = shell.run("nmcli radio wifi 2>/dev/null").trim == "enabled"
+			WifiOn = shell.run("nmcli radio wifi 2>/dev/null || true").trim == "enabled"
 		}
 		BtThere = bluetooth.available
 		BtOn = BtThere && bluetooth.is_on

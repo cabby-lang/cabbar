@@ -9,8 +9,8 @@ drawn in lines of one weight.
 
 ## Building
 
-Cabby 1.84.0 or newer (its gui windows as panels, which change size
-while they show), with SDL 3:
+Cabby 1.85.0 or newer (its gui windows as panels, which change size
+while they show, and SVG icons), with SDL 3:
 
 ```
 make
@@ -57,7 +57,12 @@ a click anywhere away from them (or on their button again).
 it ready, and `cabbar launcher` asks the bar running to show it, so it
 comes at once): the programs
 started most come first; type to find one by its name or command, Up and
-Down to choose, Enter to start it, Escape to close.
+Down to choose, Enter to start it, Escape to close. It lists the programs
+with a .desktop file (yours in ~/.local/share/applications first, then
+the system's and Flatpak's), but not those for another desktop
+(`OnlyShowIn=GNOME`), those whose program isn't installed, or hidden
+ones. Icons come from your icon theme (GTK's setting: Papirus, say), then
+hicolor, where programs put their own, SVG or PNG.
 
 **Notifications.** cabbar is the desktop's notification server
 (org.freedesktop.Notifications), so `notify-send` and every program's
@@ -92,7 +97,10 @@ it, Escape closes it.
 
 **A wallpaper** (`cabbar wallpaper PICTURE`): the picture behind the
 windows on every screen, as big as covers it. Cabpatch's Cabby style
-starts it with `~/.config/backgrounds/current_background.jpg`.
+starts it with `~/.config/backgrounds/current_background.jpg`. The picture
+made the screen's size is kept in `~/.cache/cabbar`, so after the first
+time it shows at once (a new picture, or the same one changed, is made
+again).
 
 ### Cabpatch's minimal style
 

@@ -198,7 +198,8 @@ object bar : gui.window {
 		Watch.start "cabpatch msg subscribe"
 		refresh
 		Status.on_line status_changed
-		Status.start "exec \"$CABBAR\" status"
+		// (stopped when this bar ends: its input closes, and the shell stops it)
+		Status.start "\"$CABBAR\" status & read -r Done; kill $! 2>/dev/null"
 		if First {
 			serve
 		}

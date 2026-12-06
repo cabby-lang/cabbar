@@ -9,7 +9,7 @@ on:
 env:
   # branches to build with while what cabbar needs waits in them (main
   # once they're merged and gone)
-  CABBY_REF: panel-sizes
+  CABBY_REF: svg-icons
   CABPATCH_REF: main
 
 jobs:
