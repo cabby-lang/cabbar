@@ -1,0 +1,134 @@
+// session.cby -- `cabbar session`: lock, log out, restart or power off, in
+// cabbar's look: a card each, in a row over the dimmed screen. Left and
+// Right choose, Enter does it; Escape, or a click outside, closes it.
+
+use gui
+use local look
+use local cabpatch
+
+const int SESSION_CARD = 120
+
+object session : gui.window {
+	gui.canvas C
+	int Chosen
+
+	void build {
+		set_title "cabbar-session"
+		set_panel "all"
+		set_layer "overlay"
+		set_room -1
+		set_keyboard "always"
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_mouse_move moved
+		on_key typed
+	}
+
+	list str names {
+		list str Out = {"Lock", "Log out", "Restart", "Power off"}
+		return Out
+	}
+
+	list str icons {
+		list str Out = {"lock", "logout", "reboot", "power"}
+		return Out
+	}
+
+	double left {
+		return ((double)C.width - (double)(4 * SESSION_CARD + 3 * 12)) / 2.0
+	}
+
+	double top {
+		return ((double)C.height - (double)SESSION_CARD) / 2.0
+	}
+
+	// the card at X, Y (-1: none)
+	int card_at double X, double Y {
+		if Y < top || Y >= top + (double)SESSION_CARD {
+			return -1
+		}
+		for i in 4 {
+			double L = left + (double)((SESSION_CARD + 12) * (int)i)
+			if X >= L && X < L + (double)SESSION_CARD {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	void draw {
+		C.fill_with "#0b0b12d9"
+		list str Names = names
+		list str Icons = icons
+		double Left = left
+		double Top = top
+		for i in 4 {
+			double X = Left + (double)((SESSION_CARD + 12) * (int)i)
+			double Y = Top
+			bool Is = (int)i == Chosen
+			bool Danger = i == 3
+			str Edge = Is ? (Danger ? DANGER.copy : ACCENT.copy) : BORDER.copy
+			look.card_edged C, X, Y, (double)SESSION_CARD, (double)SESSION_CARD, Edge
+			str Ink = Danger ? DANGER.copy : TEXT.copy
+			look.icon C, Icons[i], X + (double)SESSION_CARD / 2.0 - 16.0, Y + 30.0, 32.0, Ink
+			C.set_font Is ? "Sans Bold 13" : "Sans 13"
+			C.set_color Ink
+			look.write_centered C, X + (double)SESSION_CARD / 2.0, Y + 78.0, Names[i]
+		}
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		double Middle = (double)C.width / 2.0
+		double Below = top + (double)SESSION_CARD + 24.0
+		look.write_centered C, Middle, Below, "Left, Right  choose     Enter  do it     Esc  close"
+	}
+
+	void act {
+		int I = Chosen
+		close
+		if I == 0 {
+			cabpatch.spawn "swaylock -f -c 11111b"
+		} else if I == 1 {
+			cabpatch.run "exit"
+		} else if I == 2 {
+			cabpatch.spawn "systemctl reboot"
+		} else if I == 3 {
+			cabpatch.spawn "systemctl poweroff"
+		}
+	}
+
+	void typed {
+		str K = key
+		if K == "escape" {
+			close
+			return
+		} else if K == "enter" {
+			act
+			return
+		} else if K == "left" && Chosen > 0 {
+			Chosen--
+		} else if K == "right" && Chosen < 3 {
+			Chosen++
+		}
+		C.redraw
+	}
+
+	void moved {
+		int I = card_at((double)C.mouse_x, (double)C.mouse_y)
+		if I >= 0 && I != Chosen {
+			Chosen = I
+			C.redraw
+		}
+	}
+
+	void clicked {
+		int I = card_at((double)C.mouse_x, (double)C.mouse_y)
+		if I < 0 {
+			close
+			return
+		}
+		Chosen = I
+		act
+	}
+}

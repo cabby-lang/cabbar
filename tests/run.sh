@@ -58,6 +58,14 @@ echo "ok   the control centre: Quiet"
 panel keys "$(shot keys) key s; key c; key r; key e; key e; key n; wait 50; $(shot keys-found)" >/dev/null
 echo "ok   the keys, and searching them"
 
+# the minimal style's bar and menu, the session, and a wallpaper
+nostyle() { CABBY_GUI_SCRIPT="wait 200; $2 close" env -u SDL_VIDEO_DRIVER "$CABBAR" $1 2>&1 | grep -v '^cabpatch:' || true; }
+nostyle minimal "$(shot minimal-bar)" >/dev/null
+nostyle menu "key s; key h; $(shot menu)" >/dev/null
+nostyle "menu --session" "$(shot menu-session)" >/dev/null
+nostyle session "key right; $(shot session)" >/dev/null
+echo "ok   the minimal bar, the menu (of programs, and the session's), and the session"
+
 # ---- 2. the notification server, on a bus of its own
 if command -v dbus-run-session >/dev/null && command -v gdbus >/dev/null; then
 	out=$(env -u SDL_VIDEO_DRIVER dbus-run-session -- "$HERE/notifications.sh" "$CABBAR" "$SHOTS" 2>&1 | grep -v 'fd limit\|^cabpatch:\|cabpatch: not found') || true
@@ -94,6 +102,17 @@ echo "ok   a window tiled below it"
 msg spawn "$CABBAR" keys >/dev/null
 wait_until layers '^cabbar-keys '
 echo "ok   cabbar keys: over everything ($(msg layers | grep '^cabbar-keys'))"
+
+# the minimal style's bar, a wallpaper, and the menu
+msg spawn "$CABBAR" minimal >/dev/null
+wait_until layers '^cabbar-minimal top 0 0 [0-9]* 24$'
+echo "ok   cabbar minimal: a plain bar, 24 high ($(msg layers | grep '^cabbar-minimal'))"
+msg spawn "$CABBAR" wallpaper "$HERE/wall.png" >/dev/null
+wait_until layers '^cabbar-wallpaper background 0 0 '
+echo "ok   cabbar wallpaper: behind the windows ($(msg layers | grep '^cabbar-wallpaper'))"
+msg spawn "$CABBAR" menu >/dev/null
+wait_until layers '^cabbar-menu overlay .* keyboard'
+echo "ok   cabbar menu: along the top, with the keyboard"
 
 msg workspace 2 >/dev/null
 sleep 0.5

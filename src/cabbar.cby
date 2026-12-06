@@ -4,6 +4,10 @@
 //	cabbar                (Cabpatch starts it: cabpatch.spawn "cabbar" in config.cby)
 //	cabbar launcher       the launcher on its own (bind it: Super+d)
 //	cabbar keys           the keys Cabpatch has bound (bind it: Super+slash)
+//	cabbar session        lock, log out, restart, power off
+//	cabbar wallpaper PIC  a picture behind the windows, on each screen
+//	cabbar minimal        Cabpatch's minimal style's bar (plain.cby), and
+//	cabbar menu           its menu of programs (--session: of the session's)
 //
 // The bar is three islands on a see-through strip: the workspaces on the
 // left, the time in the middle, and on the right the launcher, the
@@ -35,6 +39,9 @@ use local launcher
 use local keyhelp
 use local notices
 use local control
+use local plain
+use local session
+use local wallpaper
 
 const int WORKSPACE = 1   // (what's clicked: a kind of zone)
 const int OVERVIEW = 2
@@ -680,6 +687,55 @@ int main int Argc, str Argv[] {
 	if Argc >= 2 && Argv[1] == "keys" {
 		keyhelp K
 		K.run
+		return 0
+	}
+	if Argc >= 2 && Argv[1] == "session" {
+		session Choose
+		Choose.run
+		return 0
+	}
+	if Argc >= 2 && Argv[1] == "menu" {
+		plain_menu M
+		M.Session = Argc >= 3 && Argv[2] == "--session"
+		M.run
+		return 0
+	}
+	if Argc >= 2 && (Argv[1] == "minimal" || Argv[1] == "wallpaper") {
+		// a window on each screen: the first runs, the others show beside it
+		bool Bar = Argv[1] == "minimal"
+		if !Bar && Argc < 3 {
+			stderr println "cabbar wallpaper PICTURE"
+			return 2
+		}
+		str Picture = Bar ? "" : wallpaper.expanded(Argv[2])
+		list str Each = gui.screens
+		if Each.length == 0 {
+			Each.add ""
+		}
+		if Bar {
+			list plain_bar Bars
+			for Name in Each {
+				plain_bar B
+				B.Screen = Name.copy
+				Bars.add B
+			}
+			for i in 1 to Bars.length - 1 {
+				Bars[i].show
+			}
+			Bars[0].run
+		} else {
+			list wallpaper Papers
+			for Name in Each {
+				wallpaper P
+				P.Screen = Name.copy
+				P.Picture = Picture.copy
+				Papers.add P
+			}
+			for i in 1 to Papers.length - 1 {
+				Papers[i].show
+			}
+			Papers[0].run
+		}
 		return 0
 	}
 	list str Screens = gui.screens

@@ -1,0 +1,369 @@
+// plain.cby -- cabbar in Cabpatch's minimal style, as a fresh Sway has it:
+//
+//	cabbar minimal          a plain bar along the top of each screen: the
+//	                        workspaces, and a line of what the computer's
+//	                        doing (Wi-Fi, the sound, the battery, the time)
+//	cabbar menu             a menu of programs along the top, as dmenu_run:
+//	                        type, and Enter starts the first that matches
+//	cabbar menu --session   the same, of lock, log out, restart, power off
+//
+// Square, in a monospace font, Sway's own colors: nothing of cabbar's
+// cards.
+
+use gui
+use dates
+use files
+use shell
+use power
+use volume
+use networks
+use processes
+use directories
+use local cabpatch
+
+const int PLAIN_HIGH = 24
+const str PLAIN_FONT = "Mono 10"
+const str PLAIN_BACK = "#000000"
+const str PLAIN_TEXT = "#ffffff"
+const str PLAIN_DIM = "#888888"
+const str PLAIN_FOCUSED = "#285577"
+const str PLAIN_FOCUSED_EDGE = "#4c7899"
+const str PLAIN_SHOWN = "#5f676a"
+const str PLAIN_SHOWN_EDGE = "#333333"
+const str PLAIN_OTHER = "#222222"
+const str PLAIN_MENU_BACK = "#222222"
+const str PLAIN_MENU_TEXT = "#bbbbbb"
+const str PLAIN_MENU_LIT = "#005577"
+const str PLAIN_MENU_LIT_TEXT = "#eeeeee"
+
+// what the computer's doing, as one line: "W: home | VOL 64% | BAT 82% | 2026-12-07 05:50"
+str plain.status {
+	list str Parts
+	str Wifi = networks.wifi_name
+	if Wifi.length > 0 {
+		Parts.add "W: " + Wifi
+	}
+	int Level = volume.level
+	if Level >= 0 {
+		Parts.add volume.muted ? "VOL muted" : "VOL " + Level.text + "%"
+	}
+	if power.has_battery {
+		str Charging = power.charging ? " (charging)" : ""
+		Parts.add "BAT " + power.battery_percent.text + "%" + Charging
+	}
+	Parts.add dates.now.format("yyyy-mm-dd hh:mm")
+	return Parts.join " | "
+}
+
+// ---- the bar
+
+object plain_bar : gui.window {
+	gui.canvas C
+	str Screen
+	list str Workspaces
+	list int Numbers         // where each workspace's box is: its number...
+	list double Lefts        // ...and its left and right
+	list double Rights
+	str Status
+	process Watch
+
+	void build {
+		set_title "cabbar-minimal"
+		set_panel "top left right"
+		set_size 0, PLAIN_HIGH
+		set_background PLAIN_BACK
+		if Screen.length > 0 {
+			str On = Screen.copy
+			set_screen On
+		}
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		every time.seconds(5), tick
+		Watch.on_line changed
+		Watch.start "cabpatch msg subscribe"
+		Workspaces = cabpatch.workspaces
+		Status = plain.status
+	}
+
+	void changed {
+		Workspaces = cabpatch.workspaces
+		C.redraw
+	}
+
+	void tick {
+		Status = plain.status
+		C.redraw
+	}
+
+	void draw {
+		C.fill_with PLAIN_BACK
+		C.set_font PLAIN_FONT
+		Numbers.clear
+		Lefts.clear
+		Rights.clear
+		double X = 0.0
+		list str Shown = Workspaces.copy
+		if Shown.length == 0 {
+			Shown.add "1 - focused 0"   // (Cabpatch not answering: one workspace)
+		}
+		for Line in Shown {
+			list str Parts = Line.split " "
+			if Parts.length < 4 {
+				continue
+			}
+			bool Mine = Screen.length == 0 || Parts[1] == Screen
+			bool Focused = Parts[2] == "focused" && Mine
+			bool Shown = Parts[2] != "hidden" && Mine
+			double W = C.text_width(Parts[0]) + 16.0
+			C.set_color Focused ? PLAIN_FOCUSED_EDGE : PLAIN_SHOWN_EDGE
+			C.fill_rectangle X, 0, W, PLAIN_HIGH
+			str Fill = Focused ? PLAIN_FOCUSED.copy : (Shown ? PLAIN_SHOWN.copy : PLAIN_OTHER.copy)
+			C.set_color Fill
+			C.fill_rectangle X + 1.0, 1, W - 2.0, PLAIN_HIGH - 2
+			C.set_color Focused || Shown ? PLAIN_TEXT : PLAIN_DIM
+			C.write X + 8.0, 4, Parts[0]
+			Numbers.add Parts[0].to_int
+			Lefts.add X
+			Rights.add X + W
+			X += W + 2.0
+		}
+		C.set_color PLAIN_TEXT
+		C.write (double)C.width - C.text_width(Status) - 8.0, 4, Status
+	}
+
+	void clicked {
+		double X = (double)C.mouse_x
+		for i in Numbers.length {
+			if X >= Lefts[i] && X < Rights[i] {
+				if Screen.length > 0 {
+					cabpatch.run "screen " + Screen
+				}
+				cabpatch.workspace Numbers[i]
+			}
+		}
+	}
+}
+
+// ---- the menu
+
+// the programs on PATH, by name, as dmenu_run finds them (no two alike)
+list str plain.programs {
+	list str Out
+	lookup str bool Seen
+	str Path = shell.has("PATH") ? shell.get("PATH") : "/usr/bin:/bin"
+	for Folder in Path.split ":" {
+		if Folder.length == 0 || !directories.exists(Folder) {
+			continue
+		}
+		for Name in directories.list Folder {
+			if Seen.contains(Name) || Name.starts_with(".") {
+				continue
+			}
+			if plain.runs Folder + "/" + Name {
+				Seen[Name] = true
+				Out.add Name.copy
+			}
+		}
+	}
+	Out.sort
+	return Out
+}
+
+extern int access str path, int mode
+
+// whether a file can be run (C's access, X_OK), and isn't a folder
+bool plain.runs const str &Path {
+	return access(Path, 1) == 0 && !directories.exists(Path)
+}
+
+// the programs started from the menu, most recent last
+str plain.history_file {
+	return directories.save_folder("cabbar") + "/menu-history"
+}
+
+object plain_menu : gui.window {
+	gui.canvas C
+	bool Session            // the session's choices, not programs
+	list str All
+	list str Found
+	str Typed
+	int Chosen
+	list double ItemLefts    // where each item shown is, as last drawn
+	list double ItemRights
+
+	void build {
+		set_title "cabbar-menu"
+		set_panel "top left right"
+		set_layer "overlay"
+		set_size 0, PLAIN_HIGH
+		set_room -1
+		set_keyboard "always"
+		set_background PLAIN_MENU_BACK
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		on_key typed
+		if Session {
+			All = {"lock", "log out", "restart", "power off"}
+		} else {
+			All = plain.ordered
+		}
+		find
+	}
+
+	void find {
+		Found.clear
+		Chosen = 0
+		str Look = Typed.lower
+		// those starting with what's typed first, then those with it in them
+		for Name in All {
+			if Name.lower.starts_with Look {
+				Found.add Name.copy
+			}
+		}
+		if Look.length > 0 {
+			for Name in All {
+				if !Name.lower.starts_with(Look) && Name.lower.contains(Look) {
+					Found.add Name.copy
+				}
+			}
+		}
+	}
+
+	// where each item shown starts: as many as fit after what's typed
+	double typed_width {
+		return 220.0
+	}
+
+	void draw {
+		C.fill_with PLAIN_MENU_BACK
+		C.set_font PLAIN_FONT
+		double X = 6.0
+		C.set_color PLAIN_MENU_TEXT
+		str Prompt = Session ? "session: " : ""
+		C.write X, 4, Prompt + Typed
+		C.fill_rectangle X + C.text_width(Prompt + Typed) + 1.0, 4, 1, 16
+		X = typed_width
+		ItemLefts.clear
+		ItemRights.clear
+		for i in Found.length {
+			double W = C.text_width(Found[i]) + 16.0
+			if X + W > (double)C.width {
+				C.set_color PLAIN_MENU_TEXT
+				C.write X, 4, ">"
+				break
+			}
+			if (int)i == Chosen {
+				C.set_color PLAIN_MENU_LIT
+				C.fill_rectangle X, 0, W, PLAIN_HIGH
+				C.set_color PLAIN_MENU_LIT_TEXT
+			} else {
+				C.set_color PLAIN_MENU_TEXT
+			}
+			C.write X + 8.0, 4, Found[i]
+			ItemLefts.add X
+			ItemRights.add X + W
+			X += W
+		}
+	}
+
+	// the chosen one: started (or, for the session, done); it closes
+	void start {
+		if Chosen < 0 || Chosen >= (int)Found.length {
+			if Typed.length > 0 && !Session {
+				// (what's typed, as a command, as dmenu_run does)
+				str Command = Typed.copy
+				close
+				cabpatch.spawn Command
+			}
+			return
+		}
+		str Name = Found[Chosen].copy
+		close
+		if Session {
+			plain.session Name
+			return
+		}
+		files.append plain.history_file, Name + "\n"
+		cabpatch.spawn Name
+	}
+
+	void typed {
+		str K = key
+		if K == "escape" {
+			close
+			return
+		} else if K == "enter" {
+			start
+			return
+		} else if K == "right" || K == "tab" {
+			if Chosen < (int)Found.length - 1 {
+				Chosen++
+			}
+		} else if K == "left" || K == "shift+tab" {
+			if Chosen > 0 {
+				Chosen--
+			}
+		} else if K == "backspace" {
+			if Typed.length > 0 {
+				Typed = Typed[0 to Typed.length - 2]
+			}
+			find
+		} else if K.length == 1 {
+			Typed = Typed + K
+			find
+		}
+		C.redraw
+	}
+
+	// an item clicked: started; anywhere else does nothing (Escape closes)
+	void clicked {
+		double X = (double)C.mouse_x
+		for i in ItemLefts.length {
+			if X >= ItemLefts[i] && X < ItemRights[i] {
+				Chosen = (int)i
+				start
+				return
+			}
+		}
+	}
+}
+
+// the programs, those started from the menu most recently first
+list str plain.ordered {
+	list str Programs = plain.programs
+	list str Out
+	lookup str bool Taken
+	if files.exists plain.history_file {
+		list str Started = files.lines plain.history_file
+		long i = Started.length - 1
+		while i >= 0 {
+			str Name = Started[i].copy
+			if Name.length > 0 && !Taken.contains(Name) {
+				Taken[Name] = true
+				Out.add Name
+			}
+			i--
+		}
+	}
+	for Name in Programs {
+		if !Taken.contains(Name) {
+			Out.add Name.copy
+		}
+	}
+	return Out
+}
+
+// a session's choice done
+void plain.session const str &Choice {
+	if Choice == "lock" {
+		cabpatch.spawn "swaylock -f -c 000000"
+	} else if Choice == "log out" {
+		cabpatch.run "exit"
+	} else if Choice == "restart" {
+		cabpatch.spawn "systemctl reboot"
+	} else if Choice == "power off" {
+		cabpatch.spawn "systemctl poweroff"
+	}
+}
