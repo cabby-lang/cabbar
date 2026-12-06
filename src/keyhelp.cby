@@ -162,6 +162,8 @@ object keyhelp : gui.window {
 	int Chosen
 	list str Lines             // Cabpatch's, if they're given (else asked for)
 	double Offset              // scrolled down, when it's taller than the screen
+	bool Done                // acted on (a program started): once a showing
+	long Since               // when it was shown
 
 	void build {
 		set_title "cabbar-keys"
@@ -175,6 +177,8 @@ object keyhelp : gui.window {
 		C.on_click clicked
 		C.on_wheel wheeled
 		on_key typed
+		Done = false
+		Since = look.now_ms
 		if Lines.length == 0 {
 			Lines = cabpatch.keys
 		}
@@ -184,6 +188,8 @@ object keyhelp : gui.window {
 
 	// ready to be shown again: the keys asked of Cabpatch again, nothing typed
 	void fresh {
+		Done = false
+		Since = look.now_ms
 		Lines = cabpatch.keys
 		All = keyhelp.bindings Lines
 		Typed = ""
@@ -384,16 +390,23 @@ object keyhelp : gui.window {
 
 	// does what the lit row does (its keys, as if pressed), and closes
 	void run_chosen {
+		if Done {
+			return
+		}
 		int I = drawn_index Chosen
 		if I < 0 || Shown[I].Command.length == 0 {
 			return
 		}
+		Done = true
 		str Command = Shown[I].Command.copy
 		close
 		cabpatch.run Command
 	}
 
 	void typed {
+		if Done || !look.settled(Since) {
+			return
+		}
 		str K = key
 		if K == "escape" {
 			close
