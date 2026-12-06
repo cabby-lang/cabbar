@@ -57,6 +57,9 @@ echo "$out" | grep -q "asked: quiet" || fail "the control centre's Quiet: $out"
 echo "ok   the control centre: Quiet"
 panel keys "$(shot keys) key s; key c; key r; key e; key e; key n; wait 50; $(shot keys-found)" >/dev/null
 echo "ok   the keys, and searching them"
+line=$(timeout 10 "$CABBAR" status | head -n 1 || true)
+[ "$(printf '%s' "$line" | tr -cd '\t' | wc -c)" = 4 ] || fail "cabbar status: a line of five parts, not '$line'"
+echo "ok   cabbar status: what the bars show, a line of it"
 
 # the minimal style's bar and menu, the session, and a wallpaper
 nostyle() { CABBY_GUI_SCRIPT="wait 200; $2 close" env -u SDL_VIDEO_DRIVER "$CABBAR" $1 2>&1 | grep -v '^cabpatch:' || true; }

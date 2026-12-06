@@ -162,7 +162,7 @@ object bar : gui.window {
 	bool Muted
 	str Battery
 	bool Charging
-	int Ticks
+	process Status           // `cabbar status`: what's above, as it changes
 	int Unread               // notifications not seen: a dot on the bell
 	str Asked                // a bar not the first: what it's asked the first to do
 	bool First               // the first screen's bar: it holds what's below
@@ -197,7 +197,8 @@ object bar : gui.window {
 		Watch.on_line changed
 		Watch.start "cabpatch msg subscribe"
 		refresh
-		read_status
+		Status.on_line status_changed
+		Status.start "exec \"$CABBAR\" status"
 		if First {
 			serve
 		}
@@ -213,31 +214,26 @@ object bar : gui.window {
 		C.redraw
 	}
 
+	// a line from `cabbar status`
+	void status_changed {
+		list str Parts = Status.line.split "\t"
+		if Parts.length < 5 {
+			return
+		}
+		OnWifi = Parts[0].length > 0
+		Muted = Parts[2] == "muted"
+		Battery = Parts[3].length > 0 ? Parts[3] + "%" : ""
+		Charging = Parts[4] == "charging"
+		C.redraw
+	}
+
 	// the clock, when the minute changes; and (the first bar) what's asked
 	// of it, and popups that have had their time
-	void read_status {
-		OnWifi = networks.wifi_name.length > 0
-		Muted = volume.muted
-		Battery = power.has_battery ? power.battery_percent.text + "%" : ""
-		Charging = power.charging
-	}
 
 	void tick {
 		str Now = dates.now.format "hh:mm"
 		if Now != Minute {
 			C.redraw
-		}
-		Ticks++
-		if Ticks % 50 == 0 {
-			// (every five seconds: redrawn if it's changed)
-			bool WasWifi = OnWifi
-			bool WasMuted = Muted
-			str WasBattery = Battery.copy
-			bool WasCharging = Charging
-			read_status
-			if OnWifi != WasWifi || Muted != WasMuted || Battery != WasBattery || Charging != WasCharging {
-				C.redraw
-			}
 		}
 		if Away.Asked {
 			// a click away from what's open: it's closed
@@ -670,7 +666,9 @@ object bar : gui.window {
 			Tray.hide
 			if Control.showing {
 				Control.hide
-				read_status
+				// (as the control centre left them: `cabbar status` says so too, in a moment)
+				Muted = Control.Muted
+				OnWifi = Control.WifiName.length > 0
 				C.redraw
 				str Was = PanelScreen.copy
 				cover Was, false
@@ -860,6 +858,37 @@ bool cabbar_ask const str &What {
 	return Bus.error == ""
 }
 
+// what the computer's doing, as one line, its parts apart by tabs: the
+// Wi-Fi's name, the sound's level and "muted" (or ""), the battery and
+// "charging" (or ""). Asked of nmcli, wpctl and the rest, which can take a
+// while: so `cabbar status` asks them, a line every few seconds, and the
+// bars read its lines as they come, never waiting for them
+str status_line {
+	list str Parts
+	Parts.add networks.wifi_name.replace("\t", " ")
+	Parts.add volume.level.text
+	Parts.add volume.muted ? "muted" : ""
+	Parts.add power.has_battery ? power.battery_percent.text : ""
+	Parts.add power.has_battery && power.charging ? "charging" : ""
+	return Parts.join "\t"
+}
+
+// `cabbar status`: the line above, at once, then whenever it changes (a
+// look every few seconds), until the bar reading it ends
+void statuses {
+	str Last = ""
+	bool Any = false
+	while true {
+		str Line = status_line
+		if !Any || Line != Last {
+			stdout println Line
+			Last = Line.copy
+			Any = true
+		}
+		time.sleep time.seconds(4)
+	}
+}
+
 int main int Argc, str Argv[] {
 	// (where this cabbar is, to start it again for the launcher)
 	str Me = Argv[0].copy
@@ -879,6 +908,10 @@ int main int Argc, str Argv[] {
 		if cabbar_ask What {
 			return 0
 		}
+	}
+	if Argc >= 2 && Argv[1] == "status" {
+		statuses
+		return 0
 	}
 	if Argc >= 2 && Argv[1] == "launcher" {
 		launcher L
