@@ -113,13 +113,20 @@ echo "ok   a window tiled below it"
 # (a picture of a white window under it: dimmed while it's there)
 if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 	pixel() { grim -g "$1,$2 1x1" -t ppm - 2>/dev/null | tail -c 3 | od -An -tu1 | awk '{ print $1 }'; }
-	msg spawn foot --app-id white -o colors.background=ffffff >/dev/null
+	# (white by OSC 11, the terminal's background color: as every foot has it)
+	printf '#!/bin/sh\nprintf "\\033]11;#ffffff\\007\\033[2J"\nexec sleep 600\n' >"$XDG_RUNTIME_DIR/white.sh"
+	chmod +x "$XDG_RUNTIME_DIR/white.sh"
+	msg spawn foot --app-id white "$XDG_RUNTIME_DIR/white.sh" >/dev/null
 	wait_until windows '^white '
 	set -- $(msg windows | grep '^white ')
 	X=$(( $3 + $5 / 4 ))
 	Y=$(( $4 + $6 - 40 ))
-	sleep 0.5
-	[ "$(pixel $X $Y)" -gt 200 ] || fail "the white window, white ($(pixel $X $Y))"
+	n=0
+	until [ "$(pixel $X $Y)" -gt 200 ]; do
+		[ "$n" -lt 50 ] || fail "the white window, white ($(pixel $X $Y) at $X, $Y: $(msg windows))"
+		sleep 0.1
+		n=$((n + 1))
+	done
 	"$CABBAR" launcher || fail "cabbar launcher, asking the bar"
 	wait_until layers '^cabbar-launcher overlay'
 	"$CABBAR" session || fail "cabbar session, asking the bar"
