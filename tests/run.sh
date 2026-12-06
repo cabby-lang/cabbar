@@ -101,7 +101,7 @@ fi
 # (under gdb if it's there: a crash shows where it was)
 BAR="$CABBAR"
 if command -v gdb >/dev/null; then
-	BAR="gdb -q -batch -ex run -ex bt -ex 'info threads' --args $CABBAR"
+	BAR="gdb -q -batch -iex 'set debuginfod enabled off' -ex run -ex bt -ex 'info threads' --args $CABBAR"
 fi
 cabpatch -c "$XDG_RUNTIME_DIR/settings.cby" -s "$BAR" >"$LOG" 2>&1 &
 PID=$!
