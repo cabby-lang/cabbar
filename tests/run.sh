@@ -109,10 +109,6 @@ msg spawn foot --app-id one >/dev/null
 wait_until windows '^one 1 8 56 '
 echo "ok   a window tiled below it"
 
-msg spawn "$CABBAR" keys >/dev/null
-wait_until layers '^cabbar-keys '
-echo "ok   cabbar keys: over everything ($(msg layers | grep '^cabbar-keys'))"
-
 # the launcher, then the session: one at a time, and the session staying
 # (a picture of a white window under it: dimmed while it's there)
 if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
@@ -144,6 +140,10 @@ if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 else
 	echo "(no grim, or no D-Bus session: the launcher and session not checked)"
 fi
+
+msg spawn "$CABBAR" keys >/dev/null
+wait_until layers '^cabbar-keys '
+echo "ok   cabbar keys: over everything ($(msg layers | grep '^cabbar-keys'))"
 
 # the minimal style's bar, a wallpaper, and the menu
 msg spawn "$CABBAR" minimal >/dev/null
