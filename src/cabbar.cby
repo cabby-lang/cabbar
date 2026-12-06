@@ -1,0 +1,328 @@
+// cabbar.cby -- a bar for Cabpatch, in Cabby: one along the top of each
+// screen, and what opens from it.
+//
+//	cabbar                (Cabpatch starts it: cabpatch.spawn "cabbar" in config.cby)
+//
+// The bar is three islands on a see-through strip: the workspaces on the
+// left, the time in the middle, and on the right the launcher, the
+// on-screen keyboard, notifications and the control centre, whose button
+// shows Wi-Fi, the sound and the battery. Every panel is drawn on a canvas
+// from look.cby's pieces, as the mockup has them.
+//
+// Cabpatch tells it when something changes: `cabpatch msg subscribe` runs
+// beside it, and each line it prints is a change to show.
+
+use gui
+use dates
+use processes
+use volume
+use power
+use networks
+use local look
+use local cabpatch
+
+const int WORKSPACE = 1   // (what's clicked: a kind of zone)
+const int OVERVIEW = 2
+const int CLOCK = 3
+const int LAUNCHER = 4
+const int KEYBOARD = 5
+const int BELL = 6
+const int CONTROL = 7
+
+// a part of the bar that does something when clicked: X across, Width wide
+struct zone {
+	double X
+	double Width
+	int Kind
+	int Number
+}
+
+// ---- the calendar, under the clock
+
+object calendar : gui.window {
+	gui.canvas C
+	int Back     // months back from this one (negative: on)
+
+	void build {
+		set_title "cabbar-calendar"
+		set_panel "top"
+		set_margins BAR_HEIGHT + 8, 0, 0, 0
+		set_room 0
+		set_size 320, 368
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+	}
+
+	date shown_month {
+		date Today = dates.today
+		date First = dates.make Today.year, Today.month_number, 1
+		long Shift = 0 - Back
+		return First.add_months Shift
+	}
+
+	void draw {
+		C.fill_with "transparent"
+		double W = (double)C.width
+		double H = (double)C.height
+		look.card_at C, 0.0, 0.0, W, H
+		date Month = shown_month
+		C.set_color TEXT
+		C.set_font "Sans Bold 16"
+		C.write 16, 20, Month.format("mmmm yyyy")
+		look.icon C, "left", W - 80.0, 18.0, 20.0, SUBTEXT
+		look.icon C, "right", W - 44.0, 18.0, 20.0, SUBTEXT
+		double Cell = (W - 32.0) / 7.0
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		str Heads = "Su Mo Tu We Th Fr Sa"
+		list str Names = Heads.split " "
+		for i in 7 {
+			look.write_centered C, 16.0 + Cell * ((double)i + 0.5), 64.0, Names[i]
+		}
+		date Today = dates.today
+		int Start = (int)Month.weekday
+		long Days = Month.days_in_month
+		C.set_font "Sans 13"
+		for d in Days {
+			int At = Start + (int)d
+			double X = 16.0 + Cell * ((double)(At % 7) + 0.5)
+			double Y = 92.0 + 36.0 * (double)(At / 7)
+			bool IsToday = Back == 0 && (long)(d + 1) == Today.day
+			if IsToday {
+				C.set_color ACCENT
+				C.fill_circle X, Y + 8.0, 16.0
+				C.set_color ON_ACCENT
+			} else {
+				C.set_color TEXT
+			}
+			look.write_centered C, X, Y, (d + 1).text
+		}
+		C.set_color BORDER
+		C.fill_rectangle 16, H - 44.0, W - 32.0, 1
+		C.set_color SUBTEXT
+		C.write 16, H - 32.0, "Today: " + Today.format("dddd d mmmm")
+	}
+
+	void clicked {
+		double W = (double)C.width
+		if C.mouse_y < 52 {
+			if (double)C.mouse_x >= W - 88.0 && (double)C.mouse_x < W - 52.0 {
+				Back++
+				C.redraw
+			} else if (double)C.mouse_x >= W - 52.0 {
+				Back--
+				C.redraw
+			}
+		}
+	}
+}
+
+// ---- the bar
+
+object bar : gui.window {
+	gui.canvas C
+	str Screen               // the screen it's on ("": the one Cabpatch chooses)
+	list str Workspaces      // as Cabpatch says them: "1 HDMI-A-1 focused 2"
+	list zone Zones          // where things are, as last drawn
+	process Watch            // cabpatch msg subscribe: a line for each change
+	calendar Calendar
+	str Minute               // the time last drawn ("14:28")
+
+	void build {
+		set_title "cabbar"
+		set_panel "top left right"
+		set_size 0, BAR_HEIGHT
+		set_background "transparent"
+		if Screen.length > 0 {
+			str On = Screen.copy
+			set_screen On
+		}
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		every time.seconds(1), tick
+		Watch.on_line changed
+		Watch.start "cabpatch msg subscribe"
+		refresh
+	}
+
+	// what Cabpatch says now
+	void refresh {
+		Workspaces = cabpatch.workspaces
+	}
+
+	void changed {
+		refresh
+		C.redraw
+	}
+
+	// the clock, when the minute changes; the status, every few seconds
+	void tick {
+		str Now = dates.now.format "hh:mm"
+		if Now != Minute {
+			C.redraw
+		}
+	}
+
+	void zone_at double X, double Width, int Kind, int Number {
+		Zones.add zone{.X = X, .Width = Width, .Kind = Kind, .Number = Number}
+	}
+
+	// an icon button 32 by 28 at X (in an island at the bar's top)
+	void icon_button double X, const str &Icon, int Kind {
+		look.icon C, Icon, X + 7.0, 15.0, 18.0, TEXT
+		zone_at X, 32.0, Kind, 0
+	}
+
+	void draw {
+		Zones.clear
+		C.fill_with "transparent"
+		double W = (double)C.width
+		double Top = 4.0
+		double High = (double)ISLAND_HEIGHT
+
+		// left: the overview, and the workspaces
+		list str Numbers
+		list str States
+		for Line in Workspaces {
+			list str Parts = Line.split " "
+			if Parts.length >= 4 {
+				Numbers.add Parts[0].copy
+				bool Mine = Screen.length == 0 || Parts[1] == Screen
+				str State = Parts[2] == "focused" && Mine ? "focused" : Parts[2] == "hidden" ? "hidden" : Mine ? "mine" : "shown"
+				States.add State
+			}
+		}
+		if Numbers.length == 0 {
+			Numbers.add "1"
+			States.add "focused"
+		}
+		double LeftWidth = 12.0 + 32.0 + 9.0 + 32.0 * (double)Numbers.length
+		look.card_at C, 8.0, Top, LeftWidth, High
+		icon_button 14.0, "overview", OVERVIEW
+		C.set_color BORDER
+		C.fill_rectangle 50, 16, 1, 16
+		double X = 55.0
+		C.set_font "Sans Bold 13"
+		for i in Numbers.length {
+			if States[i] == "focused" {
+				C.set_color ACCENT
+				C.fill_round_rectangle X, 10, 28, 28, CONTROL_RADIUS
+				C.set_color ON_ACCENT
+			} else if States[i] == "mine" {
+				C.set_color BORDER
+				C.fill_round_rectangle X, 10, 28, 28, CONTROL_RADIUS
+				C.set_color TEXT
+			} else {
+				C.set_color States[i] == "hidden" ? SUBTEXT : TEXT
+			}
+			look.write_centered C, X + 14.0, 16.0, Numbers[i]
+			zone_at X, 28.0, WORKSPACE, Numbers[i].to_int
+			X += 32.0
+		}
+
+		// middle: the time and the date
+		date_time Now = dates.now
+		Minute = Now.format "hh:mm"
+		str Day = Now.format "ddd d mmm"
+		C.set_font "Sans Bold 14"
+		double TimeWidth = C.text_width Minute
+		C.set_font "Sans 13"
+		double DayWidth = C.text_width Day
+		double ClockWidth = 16.0 + TimeWidth + 8.0 + DayWidth + 16.0
+		double ClockX = (W - ClockWidth) / 2.0
+		look.card_at C, ClockX, Top, ClockWidth, High
+		C.set_font "Sans Bold 14"
+		C.set_color TEXT
+		C.write ClockX + 16.0, 15.0, Minute
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		C.write ClockX + 16.0 + TimeWidth + 8.0, 16.0, Day
+		zone_at ClockX, ClockWidth, CLOCK, 0
+
+		// right: the launcher, the keyboard, notifications, and the control centre
+		str Battery = power.has_battery ? power.battery_percent.text + "%" : ""
+		C.set_font "Sans 13"
+		double StatusWidth = 8.0 + 16.0 + 8.0 + 16.0 + (Battery.length > 0 ? 8.0 + 16.0 + 6.0 + C.text_width(Battery) : 0.0) + 8.0
+		double RightWidth = 6.0 + 32.0 * 3.0 + 9.0 + StatusWidth + 6.0
+		double RightX = W - 8.0 - RightWidth
+		look.card_at C, RightX, Top, RightWidth, High
+		icon_button RightX + 6.0, "launcher", LAUNCHER
+		icon_button RightX + 38.0, "keyboard", KEYBOARD
+		icon_button RightX + 70.0, "bell", BELL
+		C.set_color BORDER
+		C.fill_rectangle RightX + 106.0, 16, 1, 16
+		double Sx = RightX + 111.0
+		C.set_color BORDER
+		C.fill_round_rectangle Sx, 10, StatusWidth, 28, CONTROL_RADIUS
+		look.icon C, networks.wifi_name.length > 0 ? "wifi" : "screen", Sx + 8.0, 16.0, 16.0, TEXT
+		look.icon C, volume.muted ? "muted" : "volume", Sx + 32.0, 16.0, 16.0, TEXT
+		if Battery.length > 0 {
+			look.icon C, "battery", Sx + 56.0, 16.0, 16.0, power.charging ? GOOD : TEXT
+			C.set_color TEXT
+			C.write Sx + 78.0, 16.0, Battery
+		}
+		zone_at Sx, StatusWidth, CONTROL, 0
+	}
+
+	void clicked {
+		double X = (double)C.mouse_x
+		int Kind = 0
+		int Number = 0
+		for Z in Zones {
+			if X >= Z.X && X < Z.X + Z.Width {
+				Kind = Z.Kind
+				Number = Z.Number
+			}
+		}
+		if Kind != 0 {
+			act Kind, Number
+		}
+	}
+
+	void act int Kind, int Number {
+		if Kind == WORKSPACE {
+			// (on this bar's screen)
+			if Screen.length > 0 {
+				cabpatch.run "screen " + Screen
+			}
+			cabpatch.workspace Number
+		} else if Kind == CLOCK {
+			if Calendar.showing {
+				Calendar.hide
+			} else {
+				Calendar.Back = 0
+				if Screen.length > 0 {
+					Calendar.set_screen Screen
+				}
+				Calendar.show
+			}
+		} else if Kind == LAUNCHER {
+			// (cabbar's own launcher is next: fuzzel, or wofi, till then)
+			cabpatch.spawn "fuzzel || wofi --show drun"
+		} else if Kind == KEYBOARD {
+			cabpatch.spawn "wvkbd-mobintl"
+		}
+	}
+}
+
+int main {
+	list str Screens = gui.screens
+	if Screens.length == 0 {
+		Screens.add ""
+	}
+	// a bar on each screen; the first runs, the others show beside it
+	list bar Bars
+	for Name in Screens {
+		bar B
+		B.Screen = Name.copy
+		Bars.add B
+	}
+	for i in 1 to Bars.length - 1 {
+		Bars[i].show
+	}
+	Bars[0].run
+	return 0
+}

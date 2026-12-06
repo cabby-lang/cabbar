@@ -1,0 +1,114 @@
+// look.cby -- cabbar's one look, as the mockup has it: its colors, its
+// sizes, and its icons (drawn lines, one weight), and the pieces every
+// panel is drawn with: cards, buttons, icons. Change the look here, and
+// every panel changes with it.
+
+use gui
+
+// ---- colors (Catppuccin Mocha's), as constants every file that uses look has
+
+const str DESKTOP = "#11111b"
+const str CARD = "#1e1e2e"
+const str BORDER = "#313244"     // a card's edge, and a control under the pointer
+const str TRACK = "#45475a"      // a slider's track, a switch that's off
+const str TEXT = "#cdd6f4"
+const str SUBTEXT = "#a6adc8"
+const str ACCENT = "#89b4fa"     // the one accent: what's chosen, what's on
+const str ON_ACCENT = "#11111b"  // text and icons on it
+const str GOOD = "#a6e3a1"
+const str NEEDS_YOU = "#fab387"
+const str DANGER = "#f38ba8"
+const str WARM = "#f9e2af"
+
+// ---- sizes: an 8 pixel grid
+
+const int BAR_HEIGHT = 48       // the bar's panel: its islands are 40 high, 4 from its top
+const int ISLAND_HEIGHT = 40
+const double CARD_RADIUS = 12.0
+const double CONTROL_RADIUS = 8.0
+const double LINE = 1.75        // an icon's lines, at 24 pixels
+
+// ---- icons: SVG path data on a 24 pixel square
+
+str look.icon_path const str &Name {
+	if Name == "overview" {
+		return "M8 6h8v12H8z M4 8v8 M20 8v8"
+	} else if Name == "launcher" {
+		return "M5 5h3v3H5z M10.5 5h3v3h-3z M16 5h3v3h-3z M5 10.5h3v3H5z M10.5 10.5h3v3h-3z M16 10.5h3v3h-3z M5 16h3v3H5z M10.5 16h3v3h-3z M16 16h3v3h-3z"
+	} else if Name == "keyboard" {
+		return "M3 7h18v10H3z M7 11h.01 M10.5 11h.01 M14 11h.01 M17 11h.01 M8 14h8"
+	} else if Name == "bell" {
+		return "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z M10 20.5a2 2 0 0 0 4 0"
+	} else if Name == "wifi" {
+		return "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.5 16a5 5 0 0 1 7 0 M12 19.5h.01"
+	} else if Name == "bluetooth" {
+		return "M7 7l10 10-5 4V3l5 4L7 17"
+	} else if Name == "volume" {
+		return "M4 9h4l5-4v14l-5-4H4z M16.5 9a4 4 0 0 1 0 6 M19 6.5a8 8 0 0 1 0 11"
+	} else if Name == "muted" {
+		return "M4 9h4l5-4v14l-5-4H4z M16 9l5 6 M21 9l-5 6"
+	} else if Name == "brightness" {
+		return "M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4"
+	} else if Name == "battery" {
+		return "M3 8h15v8H3z M21 11v2 M6 11v2 M9 11v2 M12 11v2"
+	} else if Name == "settings" {
+		return "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"
+	} else if Name == "power" {
+		return "M12 3v8 M6.3 6.3a8 8 0 1 0 11.4 0"
+	} else if Name == "reboot" {
+		return "M20 12a8 8 0 1 1-2.3-5.6 M20 4v5h-5"
+	} else if Name == "logout" {
+		return "M10 4H5v16h5 M14 8l4 4-4 4 M8 12h10"
+	} else if Name == "lock" {
+		return "M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3"
+	} else if Name == "quiet" {
+		return "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"
+	} else if Name == "search" {
+		return "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z M15.5 15.5L20 20"
+	} else if Name == "printer" {
+		return "M7 9V4h10v5 M5 9h14v7h-2 M7 14h10v6H7z M5 16V9"
+	} else if Name == "screen" {
+		return "M3 5h18v11H3z M8 20h8 M12 16v4"
+	} else if Name == "music" {
+		return "M9 18V6l10-2v12 M9 18a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z M19 16a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z"
+	} else if Name == "play" {
+		return "M8 5l11 7-11 7z"
+	} else if Name == "pause" {
+		return "M9 5v14 M15 5v14"
+	} else if Name == "next" {
+		return "M6 5l9 7-9 7z M18 5v14"
+	} else if Name == "previous" {
+		return "M18 5l-9 7 9 7z M6 5v14"
+	} else if Name == "close" {
+		return "M6 6l12 12 M18 6L6 18"
+	} else if Name == "left" {
+		return "M15 6l-6 6 6 6"
+	} else if Name == "right" {
+		return "M9 6l6 6-6 6"
+	}
+	return "M6 6h12v12H6z"   // (a name it doesn't know: a square, so it shows)
+}
+
+// ---- drawing
+
+// an icon, Size pixels square with its top left at X, Y, in Color
+void look.icon gui.canvas &C, const str &Name, double X, double Y, double Size, const str &Color {
+	double Scale = Size / 24.0
+	C.set_color Color
+	C.set_line_width LINE * Scale
+	C.path X, Y, Scale, look.icon_path(Name)
+}
+
+// a card: the card color, its edge, its corners
+void look.card_at gui.canvas &C, double X, double Y, double Width, double Height {
+	C.set_color CARD
+	C.fill_round_rectangle X, Y, Width, Height, CARD_RADIUS
+	C.set_color BORDER
+	C.set_line_width 1.0
+	C.round_rectangle X + 0.5, Y + 0.5, Width - 1.0, Height - 1.0, CARD_RADIUS
+}
+
+// text with its middle at X (and its top at Y)
+void look.write_centered gui.canvas &C, double X, double Y, const str &Text {
+	C.write X - C.text_width(Text) / 2.0, Y, Text
+}

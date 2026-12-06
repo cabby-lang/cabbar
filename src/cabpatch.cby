@@ -1,0 +1,198 @@
+// cabpatch.cby -- Cabpatch's settings and commands, for a Cabby program: the
+// copy Cabpatch writes beside its config.cby (cabby-lang/cabpatch,
+// config/cabpatch.cby), kept here so cabbar builds on its own. Keep it in
+// step with Cabpatch's.
+//
+//	use local cabpatch
+//
+//	int main {
+//		cabpatch.gap 12
+//		cabpatch.bind "Super+b", "spawn firefox"
+//		return 0
+//	}
+//
+// Every function sends one command, as `cabpatch msg` does, so any script
+// can use it while Cabpatch runs, not only config.cby.
+
+use addresses
+use shell
+
+const int CABPATCH_UNIX = 1
+const int CABPATCH_STREAM = 1
+
+struct cabpatch_socket_address {
+	unsigned short Family
+	char Path[108]
+}
+
+extern int socket int Domain, int Type, int Protocol
+extern int connect int Fd, address cabpatch_socket_address Address, unsigned int Length
+extern long read int Fd, address char Buffer, unsigned long Count
+extern long write int Fd, address char Buffer, unsigned long Count
+extern int close int Fd
+
+// where the Cabpatch running listens
+static str socket_path {
+	if shell.has "CABPATCH_SOCKET" {
+		return shell.get "CABPATCH_SOCKET"
+	}
+	str Dir = shell.has("XDG_RUNTIME_DIR") ? shell.get("XDG_RUNTIME_DIR") : "/tmp"
+	str Display = shell.has("WAYLAND_DISPLAY") ? shell.get("WAYLAND_DISPLAY") : "wayland-0"
+	return Dir + "/cabpatch." + Display + ".sock"
+}
+
+// a command, as `cabpatch msg` takes one ("workspace 3"); what Cabpatch
+// answers ("" for most)
+str cabpatch.run const str &Command {
+	str Path = socket_path
+	int Fd = socket CABPATCH_UNIX, CABPATCH_STREAM, 0
+	address cabpatch_socket_address A = addresses.allocate 1
+	A[0].Family = (unsigned short)CABPATCH_UNIX
+	for i in Path.length < 108 ? Path.length : 107 {
+		A[0].Path[i] = Path[i]
+	}
+	int Connected = connect Fd, A, (unsigned int)sizeof(cabpatch_socket_address)
+	addresses.free A
+	if Fd < 0 || Connected != 0 {
+		stderr println "cabpatch: no Cabpatch running at", Path
+		if Fd >= 0 {
+			close Fd
+		}
+		return ""
+	}
+	str Out = Command + "\n"
+	write Fd, addresses.of_text(Out), (unsigned long)Out.length
+	str Answer = ""
+	address char Buffer = addresses.allocate 4097
+	for ;; {
+		long N = read Fd, Buffer, 4096
+		if N <= 0 {
+			break
+		}
+		Buffer[N] = '\0'
+		Answer = Answer + addresses.text(Buffer)
+	}
+	addresses.free Buffer
+	close Fd
+	return Answer
+}
+
+// a setting: anything Cabpatch says back is a mistake in it, so it's shown
+static void set const str &Command {
+	str Answer = cabpatch.run Command
+	if Answer.length > 0 {
+		stderr print "cabpatch: " + Command + ": " + Answer
+	}
+}
+
+// keys, as "Super+Shift+Return" (Super, Shift, Ctrl, Alt, and a key's
+// name: a letter, Return, space, F1...), and a command; bound again, a key
+// does the new thing
+void cabpatch.bind const str &Keys, const str &Command {
+	set "bind " + Keys + " " + Command
+}
+
+// a key that does nothing of Cabpatch's (so the program in front has it)
+void cabpatch.unbind const str &Keys {
+	set "unbind " + Keys
+}
+
+// a program started ("waybar", "foot -e htop"), through the shell
+void cabpatch.spawn const str &Command {
+	set "spawn " + Command
+}
+
+// the space round tiled windows, in pixels
+void cabpatch.gap int Pixels {
+	set "gap " + Pixels.text
+}
+
+// a window's border, in pixels
+void cabpatch.border int Pixels {
+	set "border " + Pixels.text
+}
+
+// how long a window takes to slide to its place, and fade in when it
+// opens, in milliseconds (0: no animations)
+void cabpatch.animations int Milliseconds {
+	set "animations " + Milliseconds.text
+}
+
+// the master's share of the screen's width (0.1 to 0.9)
+void cabpatch.ratio double Share {
+	set "ratio " + Share.text
+}
+
+// "background", "border" or "focused" (the focused window's border), and a
+// color as "#1e2030" (or with its opacity, "#1e2030cc")
+void cabpatch.color const str &Part, const str &Color {
+	set "color " + Part + " " + Color
+}
+
+void cabpatch.workspace int Number {
+	set "workspace " + Number.text
+}
+
+// the workspace on the screen being worked on
+int cabpatch.current_workspace {
+	for Line in cabpatch.workspaces {
+		list str Parts = Line.split " "
+		if Parts.length >= 3 && Parts[2] == "focused" {
+			return Parts[0].to_int
+		}
+	}
+	return 1
+}
+
+// one line for each workspace shown or with windows: its number, the
+// screen showing it ("-": none), "focused", "shown" or "hidden", and how
+// many windows it has: "1 HDMI-A-1 focused 2"
+list str cabpatch.workspaces {
+	list str Lines
+	for Line in cabpatch.run("workspaces").split "\n" {
+		if Line.length > 0 {
+			Lines.add Line.copy
+		}
+	}
+	return Lines
+}
+
+// one line for each screen: its name, x y width height, its workspace,
+// and "focused" for the one worked on: "HDMI-A-1 0 0 1920 1080 1 focused"
+list str cabpatch.screens {
+	list str Lines
+	for Line in cabpatch.run("screens").split "\n" {
+		if Line.length > 0 {
+			Lines.add Line.copy
+		}
+	}
+	return Lines
+}
+
+// work on another screen: "next", "prev" or its name
+void cabpatch.screen const str &Which {
+	set "screen " + Which
+}
+
+// one line a window: its app, its workspace, x y width height, and
+// "focused", "floating" or "fullscreen" after
+list str cabpatch.windows {
+	list str Lines
+	for Line in cabpatch.run("windows").split "\n" {
+		if Line.length > 0 {
+			Lines.add Line.copy
+		}
+	}
+	return Lines
+}
+
+// the keys bound, one line each: "Super+Return spawn foot"
+list str cabpatch.keys {
+	list str Lines
+	for Line in cabpatch.run("keys").split "\n" {
+		if Line.length > 0 {
+			Lines.add Line.copy
+		}
+	}
+	return Lines
+}

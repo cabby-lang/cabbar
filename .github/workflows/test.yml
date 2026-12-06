@@ -1,0 +1,42 @@
+# cabbar built and run as Cabpatch's bar, with no screen, on Arch.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  # branches to build with while what cabbar needs waits in them (main
+  # once they're merged and gone)
+  CABBY_REF: gui-panels
+  CABPATCH_REF: screens
+
+jobs:
+  arch:
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install what cabbar builds with
+        run: ci/install.sh
+      - name: Build Cabby
+        run: |
+          git clone --depth 1 --branch "$CABBY_REF" https://github.com/cabby-lang/cabby /opt/cabby ||
+            git clone --depth 1 https://github.com/cabby-lang/cabby /opt/cabby
+          make -C /opt/cabby -j"$(nproc)" cabby lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link \
+            lib/libcabbyprocesses.a lib/libcabbyprocesses.so lib/processes.link
+          echo /opt/cabby >> "$GITHUB_PATH"
+      - name: Build Cabpatch
+        run: |
+          git clone --depth 1 --branch "$CABPATCH_REF" https://github.com/cabby-lang/cabpatch /opt/cabpatch ||
+            git clone --depth 1 https://github.com/cabby-lang/cabpatch /opt/cabpatch
+          PATH=/opt/cabby:$PATH make -C /opt/cabpatch cabpatch
+          echo /opt/cabpatch >> "$GITHUB_PATH"
+      - name: Check
+        run: make check
+      - name: Build
+        run: make cabbar
+      - name: Run it as Cabpatch's bar, with no screen
+        run: make test
