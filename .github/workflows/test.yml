@@ -9,8 +9,8 @@ on:
 env:
   # branches to build with while what cabbar needs waits in them (main
   # once they're merged and gone)
-  CABBY_REF: gui-panels
-  CABPATCH_REF: screens
+  CABBY_REF: panel-sizes
+  CABPATCH_REF: main
 
 jobs:
   arch:
@@ -26,7 +26,8 @@ jobs:
           git clone --depth 1 --branch "$CABBY_REF" https://github.com/cabby-lang/cabby /opt/cabby ||
             git clone --depth 1 https://github.com/cabby-lang/cabby /opt/cabby
           make -C /opt/cabby -j"$(nproc)" cabby lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link \
-            lib/libcabbyprocesses.a lib/libcabbyprocesses.so lib/processes.link
+            lib/libcabbyprocesses.a lib/libcabbyprocesses.so lib/processes.link \
+            lib/libcabbysound.a lib/libcabbysound.so lib/sound.link
           echo /opt/cabby >> "$GITHUB_PATH"
       - name: Build Cabpatch
         run: |
@@ -38,5 +39,13 @@ jobs:
         run: make check
       - name: Build
         run: make cabbar
-      - name: Run it as Cabpatch's bar, with no screen
-        run: make test
+      - name: Test (its panels by a script, the notification server, and as Cabpatch's bar)
+        run: |
+          mkdir -p shots
+          tests/run.sh ./cabbar "$PWD/shots"
+      - name: Keep the pictures it took
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cabbar-shots
+          path: shots

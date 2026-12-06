@@ -1,11 +1,11 @@
 # cabbar: a bar for Cabpatch, in Cabby.
 #
 #   make            cabbar, compiled
-#   make check      type- and ownership-check it
-#   make test       start Cabpatch with no screen, cabbar as its bar, and
-#                   check it's where a bar should be (needs cabpatch and foot)
+#   make check      type- and ownership-check it, and its style
+#   make test       its panels by a script, the notification server, and
+#                   Cabpatch with no screen, cabbar its bar (needs cabpatch and foot)
 #
-# Needs Cabby 1.82.0 or newer (gui panels).
+# Needs Cabby 1.84.0 or newer (panels that change size while they show, dragging).
 
 CABBY   ?= cabby
 SOURCES := $(wildcard src/*.cby)

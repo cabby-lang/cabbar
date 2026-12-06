@@ -1,0 +1,456 @@
+// keyhelp.cby -- the keys Cabpatch has bound, as a person says them:
+// "Super Q  Close the window". `cabbar keys` shows it (bind it to
+// Super+slash); it asks Cabpatch for the keys each time, so what you've
+// bound in config.cby is here too.
+//
+// Typing finds a key by what it does or by its keys; Enter does what the
+// lit one does, as if its keys were pressed; Escape, or a click outside,
+// closes it.
+
+use gui
+use local look
+use local cabpatch
+
+const int HELP_WIDTH = 560
+const int HELP_ROW = 34
+
+// a key, or keys done alike (Super+1 to Super+9), and what it does
+struct binding {
+	list str Keys       // as shown: {"Super", "Shift", "1…9"}
+	str What            // "Move the window there"
+	str Group           // "Windows", "Workspaces", "Screens", "Programs and Cabpatch"
+	str Command         // what Enter does ("": nothing, for a row of several)
+}
+
+// a key's name as it's printed on the key: "Return", "Space", ".", "Q"
+str keyhelp.key_name const str &Name {
+	if Name.length == 1 {
+		return Name.upper
+	}
+	if Name == "space" {
+		return "Space"
+	} else if Name == "period" {
+		return "."
+	} else if Name == "comma" {
+		return ","
+	} else if Name == "slash" {
+		return "/"
+	} else if Name == "minus" {
+		return "-"
+	} else if Name == "equal" {
+		return "="
+	}
+	return Name[0 to 0].upper + Name[1 to]
+}
+
+// a program to start, as a person says it: "A terminal", "Firefox"
+str keyhelp.program const str &Command {
+	if Command.contains("TERMINAL") || Command.starts_with("foot") || Command.starts_with("alacritty") || Command.starts_with("kitty") {
+		return "A terminal"
+	}
+	if Command.contains("launcher") || Command.starts_with("fuzzel") || Command.starts_with("wofi") || Command.starts_with("rofi") {
+		return "The launcher"
+	}
+	if Command.contains "cabbar keys" {
+		return "These keys"
+	}
+	list str Words = Command.split " "
+	str First = Words[0].copy
+	list str Parts = First.split "/"
+	long Last = Parts.length - 1
+	str Name = Parts[Last].copy
+	if Name.length == 0 {
+		return Command.copy
+	}
+	return Name[0 to 0].upper + Name[1 to]
+}
+
+// what a command does, and its group
+str keyhelp.what const str &Command, str &Group {
+	list str W = Command.split " "
+	str Verb = W[0].copy
+	str Rest = W.length > 1 ? Command[Verb.length + 1 to] : ""
+	Group = "Windows"
+	if Verb == "close" {
+		return "Close the window"
+	} else if Command == "focus next" {
+		return "Focus the next"
+	} else if Command == "focus prev" {
+		return "Focus the one before"
+	} else if Command == "swap next" {
+		return "Swap with the next"
+	} else if Command == "swap prev" {
+		return "Swap with the one before"
+	} else if Verb == "master" {
+		return "Make it the master"
+	} else if Verb == "ratio" {
+		return Rest.starts_with("-") ? "A narrower master" : "A wider master"
+	} else if Verb == "fullscreen" {
+		return "Fullscreen"
+	} else if Verb == "float" {
+		return "Float, or tile again"
+	}
+	Group = "Workspaces"
+	if Verb == "workspace" {
+		return "Go to a workspace"
+	} else if Verb == "move" && W.length == 2 && W[1].is_int {
+		return "Move the window there"
+	}
+	Group = "Screens"
+	if Command == "screen next" {
+		return "The next screen"
+	} else if Command == "screen prev" {
+		return "The screen before"
+	} else if Command == "move screen next" {
+		return "Move the window to the next screen"
+	} else if Command == "move screen prev" {
+		return "Move the window to the screen before"
+	}
+	Group = "Programs and Cabpatch"
+	if Verb == "spawn" {
+		return keyhelp.program Rest
+	} else if Verb == "reload" {
+		return "Run the settings again"
+	} else if Verb == "exit" {
+		return "Leave Cabpatch"
+	}
+	return Command.copy
+}
+
+// Cabpatch's lines ("Super+Shift+1 move 1") as rows, the nine workspaces' as one
+list binding keyhelp.bindings const list str &Lines {
+	list binding Out
+	for Line in Lines {
+		long Space = Line.find " "
+		if Space <= 0 {
+			continue
+		}
+		str Keys = Line[0 to Space - 1]
+		str Command = Line[Space + 1 to]
+		binding B
+		B.What = keyhelp.what Command, B.Group
+		B.Command = Command.copy
+		list str Parts = Keys.split "+"
+		long Last = Parts.length - 1
+		for i in Parts.length {
+			B.Keys.add (long)i == Last ? keyhelp.key_name(Parts[i]) : Parts[i].copy
+		}
+		// Super+1 ... Super+9: one row, "1…9"
+		bool Numbered = Parts[Last].is_int && B.Group == "Workspaces"
+		if Numbered && Out.length > 0 {
+			long Prev = Out.length - 1
+			bool Alike = Out[Prev].What == B.What && Out[Prev].Keys.length == B.Keys.length
+			if Alike {
+				str Was = Out[Prev].Keys[Last].copy
+				long Dots = Was.find "…"
+				str From = Dots > 0 ? Was[0 to Dots - 1] : Was
+				Out[Prev].Keys[Last] = From + "…" + Parts[Last]
+				Out[Prev].Command = ""
+				continue
+			}
+		}
+		Out.add B
+	}
+	return Out
+}
+
+object keyhelp : gui.window {
+	gui.canvas C
+	list binding All
+	list binding Shown
+	str Typed
+	int Chosen
+	list str Lines             // Cabpatch's, if they're given (else asked for)
+	double Offset              // scrolled down, when it's taller than the screen
+
+	void build {
+		set_title "cabbar-keys"
+		set_panel "all"
+		set_layer "overlay"
+		set_room -1
+		set_keyboard "always"
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_wheel wheeled
+		on_key typed
+		if Lines.length == 0 {
+			Lines = cabpatch.keys
+		}
+		All = keyhelp.bindings Lines
+		find
+	}
+
+	void find {
+		Shown.clear
+		Chosen = 0
+		str Look = Typed.lower
+		for B in All {
+			str Keys = B.Keys.join(" ").lower
+			if Look.length == 0 || B.What.lower.contains(Look) || Keys.contains(Look) {
+				Shown.add B.copy
+			}
+		}
+	}
+
+	// the groups, in the order they're shown, each with rows
+	list str groups {
+		list str Out = {"Windows", "Workspaces", "Screens", "Programs and Cabpatch"}
+		return Out
+	}
+
+	double left {
+		return ((double)C.width - (double)HELP_WIDTH) / 2.0
+	}
+
+	// how high it all is: the search, and a card for each group with rows
+	double tall {
+		double H = 52.0
+		for G in groups {
+			int N = 0
+			for B in Shown {
+				if B.Group == G {
+					N++
+				}
+			}
+			if N > 0 {
+				H += 8.0 + 36.0 + (double)(N * HELP_ROW) + 8.0
+			}
+		}
+		return H
+	}
+
+	double top {
+		double T = ((double)C.height - tall) / 2.0
+		return T < 24.0 ? 24.0 - Offset : T
+	}
+
+	// the most it scrolls: as far as its bottom showing, 24 from the screen's
+	double most_offset {
+		double Over = tall + 48.0 - (double)C.height
+		return Over > 0.0 ? Over : 0.0
+	}
+
+	void scroll_to double To {
+		Offset = To < 0.0 ? 0.0 : (To > most_offset ? most_offset : To)
+	}
+
+	// where the Nth row drawn is, from the top of it all
+	double row_y int N {
+		double At = 60.0
+		int Row = 0
+		for G in groups {
+			int Count = 0
+			for B in Shown {
+				if B.Group == G {
+					Count++
+				}
+			}
+			if Count == 0 {
+				continue
+			}
+			if N < Row + Count {
+				return At + 36.0 + (double)((N - Row) * HELP_ROW)
+			}
+			Row += Count
+			At += 36.0 + (double)(Count * HELP_ROW) + 16.0
+		}
+		return At
+	}
+
+	// scrolled so the lit row shows
+	void show_chosen {
+		double Y = top + row_y(Chosen)
+		if Y < 24.0 {
+			scroll_to Offset - (24.0 - Y)
+		} else if Y + (double)HELP_ROW > (double)C.height - 24.0 {
+			scroll_to Offset + (Y + (double)HELP_ROW - (double)C.height + 24.0)
+		}
+	}
+
+	void wheeled {
+		scroll_to Offset - C.wheel_steps * 60.0
+		C.redraw
+	}
+
+	void draw {
+		C.fill_with "#0b0b12d9"
+		double X = left
+		double Y = top
+		double W = (double)HELP_WIDTH
+		// the search
+		C.set_color CARD
+		C.fill_round_rectangle X, Y, W, 52, CARD_RADIUS
+		C.set_color ACCENT
+		C.set_line_width 1.0
+		C.round_rectangle X + 0.5, Y + 0.5, W - 1.0, 51, CARD_RADIUS
+		look.icon C, "keyboard", X + 16.0, Y + 17.0, 18.0, SUBTEXT
+		C.set_font "Sans 15"
+		if Typed.length == 0 {
+			C.set_color SUBTEXT
+			C.write X + 46.0, Y + 15.0, "Search the keys"
+		} else {
+			C.set_color TEXT
+			C.write X + 46.0, Y + 15.0, Typed
+			C.fill_rectangle X + 47.0 + C.text_width(Typed), Y + 14.0, 2, 22
+		}
+		double At = Y + 60.0
+		int Row = 0
+		for G in groups {
+			int N = 0
+			for B in Shown {
+				if B.Group == G {
+					N++
+				}
+			}
+			if N == 0 {
+				continue
+			}
+			double H = 36.0 + (double)(N * HELP_ROW) + 8.0
+			look.card_at C, X, At, W, H
+			C.set_font "Sans Bold 11"
+			C.set_color SUBTEXT
+			C.write X + 16.0, At + 12.0, G.upper
+			double RowY = At + 36.0
+			for i in Shown.length {
+				if Shown[i].Group != G {
+					continue
+				}
+				draw_row Row, X + 8.0, RowY, W - 16.0, i
+				RowY += (double)HELP_ROW
+				Row++
+			}
+			At += H + 8.0
+		}
+		if Shown.length == 0 {
+			look.card_at C, X, At, W, 52.0
+			C.set_font "Sans 13"
+			C.set_color SUBTEXT
+			look.write_centered C, X + W / 2.0, At + 17.0, All.length == 0 ? "Cabpatch didn't answer: is it running?" : "No keys do that"
+		}
+	}
+
+	// the order rows are drawn in isn't Shown's: the Nth drawn, as Shown's index
+	int drawn_index int N {
+		int Row = 0
+		for G in groups {
+			for i in Shown.length {
+				if Shown[i].Group == G {
+					if Row == N {
+						return (int)i
+					}
+					Row++
+				}
+			}
+		}
+		return -1
+	}
+
+	void draw_row int Row, double X, double Y, double W, long I {
+		if Row == Chosen {
+			C.set_color BORDER
+			C.fill_round_rectangle X, Y, W, (double)(HELP_ROW), CONTROL_RADIUS
+		}
+		double KeyX = X + 8.0
+		C.set_font "Mono 11"
+		for K in Shown[I].Keys {
+			double KeyW = C.text_width(K) + 14.0
+			C.set_color TRACK
+			C.fill_round_rectangle KeyX, Y + 7.0, KeyW, 22.0, 6.0
+			C.set_color BORDER
+			C.fill_round_rectangle KeyX, Y + 6.0, KeyW, 22.0, 6.0
+			C.set_color TEXT
+			C.write KeyX + 7.0, Y + 10.0, K
+			KeyX += KeyW + 4.0
+		}
+		C.set_font "Sans 13"
+		C.set_color TEXT
+		double WhatX = X + 216.0
+		if KeyX + 8.0 > WhatX {
+			WhatX = KeyX + 8.0
+		}
+		C.write WhatX, Y + 9.0, look.fitted(C, Shown[I].What, X + W - WhatX - 8.0)
+	}
+
+	// does what the lit row does (its keys, as if pressed), and closes
+	void run_chosen {
+		int I = drawn_index Chosen
+		if I < 0 || Shown[I].Command.length == 0 {
+			return
+		}
+		str Command = Shown[I].Command.copy
+		close
+		cabpatch.run Command
+	}
+
+	void typed {
+		str K = key
+		if K == "escape" {
+			close
+			return
+		} else if K == "enter" {
+			run_chosen
+			return
+		} else if K == "down" {
+			if Chosen < (int)Shown.length - 1 {
+				Chosen++
+			}
+			show_chosen
+		} else if K == "up" {
+			if Chosen > 0 {
+				Chosen--
+			}
+			show_chosen
+		} else if K == "backspace" {
+			if Typed.length > 0 {
+				Typed = Typed[0 to Typed.length - 2]
+			}
+			find
+			scroll_to Offset
+		} else if K.length == 1 {
+			Typed = Typed + K
+			find
+			scroll_to Offset
+		}
+		C.redraw
+	}
+
+	// outside the cards closes it; a row lights
+	void clicked {
+		double X = (double)C.mouse_x - left
+		double Y = (double)C.mouse_y
+		if X < 0.0 || X >= (double)HELP_WIDTH || Y < top || Y > top + tall {
+			close
+			return
+		}
+		// which row: walked as drawn
+		double At = top + 60.0
+		int Row = 0
+		for G in groups {
+			int N = 0
+			for B in Shown {
+				if B.Group == G {
+					N++
+				}
+			}
+			if N == 0 {
+				continue
+			}
+			double RowY = At + 36.0
+			for i in N {
+				if Y >= RowY && Y < RowY + (double)HELP_ROW {
+					Chosen = Row
+					C.redraw
+					if C.clicks == 2 {
+						run_chosen
+					}
+					return
+				}
+				RowY += (double)HELP_ROW
+				Row++
+			}
+			At += 36.0 + (double)(N * HELP_ROW) + 8.0 + 8.0
+		}
+	}
+}

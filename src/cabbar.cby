@@ -3,6 +3,7 @@
 //
 //	cabbar                (Cabpatch starts it: cabpatch.spawn "cabbar" in config.cby)
 //	cabbar launcher       the launcher on its own (bind it: Super+d)
+//	cabbar keys           the keys Cabpatch has bound (bind it: Super+slash)
 //
 // The bar is three islands on a see-through strip: the workspaces on the
 // left, the time in the middle, and on the right the launcher, the
@@ -12,6 +13,11 @@
 //
 // Cabpatch tells it when something changes: `cabpatch msg subscribe` runs
 // beside it, and each line it prints is a change to show.
+//
+// It's the desktop's notification server too (org.freedesktop.Notifications,
+// unless another program is): the first screen's bar answers, and holds
+// the notifications, their popups, the list the bell opens and the control
+// centre; the other screens' bars ask it, when theirs are clicked.
 
 use gui
 use dates
@@ -21,9 +27,14 @@ use power
 use networks
 use shell
 use directories
+use dbus
+use time
 use local look
 use local cabpatch
 use local launcher
+use local keyhelp
+use local notices
+use local control
 
 const int WORKSPACE = 1   // (what's clicked: a kind of zone)
 const int OVERVIEW = 2
@@ -40,6 +51,9 @@ struct zone {
 	int Kind
 	int Number
 }
+
+// what the notification server's object has, for tools that look first
+const str NOTIFICATIONS_XML = "<interface name=\"org.freedesktop.Notifications\"><method name=\"Notify\"><arg type=\"s\" direction=\"in\"/><arg type=\"u\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"as\" direction=\"in\"/><arg type=\"a{sv}\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/><arg type=\"u\" direction=\"out\"/></method><method name=\"CloseNotification\"><arg type=\"u\" direction=\"in\"/></method><method name=\"GetCapabilities\"><arg type=\"as\" direction=\"out\"/></method><method name=\"GetServerInformation\"><arg type=\"s\" direction=\"out\"/><arg type=\"s\" direction=\"out\"/><arg type=\"s\" direction=\"out\"/><arg type=\"s\" direction=\"out\"/></method><signal name=\"NotificationClosed\"><arg type=\"u\"/><arg type=\"u\"/></signal><signal name=\"ActionInvoked\"><arg type=\"u\"/><arg type=\"s\"/></signal></interface>"
 
 // ---- the calendar, under the clock
 
@@ -133,6 +147,18 @@ object bar : gui.window {
 	process Watch            // cabpatch msg subscribe: a line for each change
 	calendar Calendar
 	str Minute               // the time last drawn ("14:28")
+	int Unread               // notifications not seen: a dot on the bell
+	str Asked                // a bar not the first: what it's asked the first to do
+	bool First               // the first screen's bar: it holds what's below
+	list bar Others          // the other screens' bars
+	dbus.bus Bus
+	bool Serving             // the notification server, this
+	list notice Items        // notifications, newest first
+	long Next                // the last number given one
+	bool Quiet
+	popups Pops
+	tray Tray
+	control Control
 
 	void build {
 		set_title "cabbar"
@@ -146,10 +172,13 @@ object bar : gui.window {
 		C = add_canvas 0, 0
 		C.on_draw draw
 		C.on_click clicked
-		every time.seconds(1), tick
+		every time.milliseconds(100), tick
 		Watch.on_line changed
 		Watch.start "cabpatch msg subscribe"
 		refresh
+		if First {
+			serve
+		}
 	}
 
 	// what Cabpatch says now
@@ -162,11 +191,324 @@ object bar : gui.window {
 		C.redraw
 	}
 
-	// the clock, when the minute changes; the status, every few seconds
+	// the clock, when the minute changes; and (the first bar) what's asked
+	// of it, and popups that have had their time
 	void tick {
 		str Now = dates.now.format "hh:mm"
 		if Now != Minute {
 			C.redraw
+		}
+		if !First {
+			return
+		}
+		for i in Others.length {
+			if Others[i].Asked.length > 0 {
+				str What = Others[i].Asked.copy
+				str On = Others[i].Screen.copy
+				Others[i].Asked = ""
+				open_panel What, On
+			}
+		}
+		if Pops.Asked.length > 0 {
+			str What = Pops.Asked.copy
+			Pops.Asked = ""
+			popup_asked What
+		}
+		if Tray.Asked.length > 0 {
+			str What = Tray.Asked.copy
+			Tray.Asked = ""
+			tray_asked What
+		}
+		if Control.Asked == "quiet" {
+			Control.Asked = ""
+			Quiet = Control.Quiet
+			changed_notices
+		}
+		// popups whose time is up
+		long Ms = notices.now_ms
+		bool Gone = false
+		for i in Items.length {
+			if Items[i].Until > 0 && Items[i].Until <= Ms {
+				Items[i].Until = -1
+				Gone = true
+				if Items[i].Actions.length == 0 {
+					closed Items[i].Id, 1
+				}
+			}
+		}
+		if Gone {
+			show_popups
+		}
+	}
+
+	// ---- notifications (the first bar)
+
+	void serve {
+		Bus = dbus.try_session
+		if !Bus.is_open {
+			return
+		}
+		Serving = Bus.own_name "org.freedesktop.Notifications"
+		if !Serving {
+			return
+		}
+		Bus.serve "/org/freedesktop/Notifications"
+		Bus.describe "/org/freedesktop/Notifications", NOTIFICATIONS_XML
+		Bus.on_call answer
+	}
+
+	void answer {
+		json Values = Bus.call_values
+		dbus.message A = dbus.answer
+		str Name = Bus.call_name
+		if Name == "Notify" {
+			A.add_uint notify(Values)
+		} else if Name == "GetCapabilities" {
+			list str Can = {"body", "body-markup", "actions", "persistence"}
+			A.add_strs Can
+		} else if Name == "GetServerInformation" {
+			A.add_str "cabbar"
+			A.add_str "Thomas Paul Whalan"
+			A.add_str "1.0"
+			A.add_str "1.2"
+		} else if Name == "CloseNotification" {
+			dismiss Values[0].long, 3
+		} else {
+			Bus.fail "org.freedesktop.DBus.Error.UnknownMethod", "no method " + Name
+			return
+		}
+		Bus.reply A
+	}
+
+	// a notification come: kept, and shown as a popup unless it's quiet
+	long notify json &Values {
+		notice N
+		long Replaces = Values[1].long
+		if Replaces > 0 {
+			N.Id = Replaces
+		} else {
+			Next++
+			N.Id = Next
+		}
+		N.App = Values[0].str
+		N.Summary = Values[3].str
+		N.Body = notices.plain Values[4].str
+		for A in Values[5] {
+			N.Actions.add A.str
+		}
+		N.At = notices.now_seconds
+		N.Urgency = 1
+		json Hints = Values[6]
+		if Hints.has "urgency" {
+			N.Urgency = (int)Hints["urgency"].long
+		}
+		long Timeout = Values[7].long
+		if N.Urgency == 2 || Timeout == 0 {
+			N.Until = 0
+		} else {
+			N.Until = notices.now_ms + (Timeout > 0 ? Timeout : 5000)
+		}
+		if Quiet && N.Urgency < 2 {
+			N.Until = -1
+		}
+		// (a notification replacing another takes its place)
+		for i in Items.length {
+			if Items[i].Id == N.Id {
+				Items.remove_at i
+				break
+			}
+		}
+		long Id = N.Id
+		Items.insert 0, N
+		changed_notices
+		return Id
+	}
+
+	// "NotificationClosed": 1 its time was up, 2 dismissed, 3 by a call
+	void closed long Id, int Reason {
+		if !Serving {
+			return
+		}
+		dbus.message S = dbus.signal_message "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed"
+		S.add_uint Id
+		S.add_uint Reason
+		Bus.send S
+	}
+
+	void invoked long Id, const str &Key {
+		dbus.message S = dbus.signal_message "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked"
+		S.add_uint Id
+		S.add_str Key
+		Bus.send S
+	}
+
+	void dismiss long Id, int Reason {
+		for i in Items.length {
+			if Items[i].Id == Id {
+				Items.remove_at i
+				closed Id, Reason
+				changed_notices
+				return
+			}
+		}
+	}
+
+	int index_of long Id {
+		for i in Items.length {
+			if Items[i].Id == Id {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	// what's shown of the notifications, after a change
+	void changed_notices {
+		Unread = 0
+		for N in Items {
+			if !N.Read {
+				Unread++
+			}
+		}
+		for i in Others.length {
+			Others[i].Unread = Unread
+			Others[i].C.redraw
+		}
+		show_popups
+		if Tray.showing {
+			fill_tray
+		}
+		if Control.showing {
+			Control.Quiet = Quiet
+			Control.C.redraw
+		}
+		C.redraw
+	}
+
+	void show_popups {
+		list notice Shown
+		for N in Items {
+			if N.Until >= 0 && Shown.length < MOST_POPUPS && !Tray.showing {
+				Shown.add N.copy
+			}
+		}
+		if Shown.length == 0 {
+			if Pops.showing {
+				Pops.hide
+			}
+			return
+		}
+		int H = Pops.height_for((int)Shown.length)
+		Pops.Shown = Shown
+		Pops.set_size POPUP_WIDTH, H
+		if !Pops.showing {
+			Pops.show
+		}
+		Pops.C.redraw
+	}
+
+	void fill_tray {
+		Tray.Items = Items.copy
+		Tray.Quiet = Quiet
+		Tray.Serving = Serving
+		Tray.set_size TRAY_WIDTH, Tray.wanted
+		Tray.C.redraw
+	}
+
+	void popup_asked const str &What {
+		list str W = What.split " "
+		long Id = W[1].to_long
+		int I = index_of Id
+		if I < 0 {
+			return
+		}
+		if W[0] == "dismiss" {
+			dismiss Id, 2
+			return
+		}
+		// opened: its default action, if it has one; else its card, in the list
+		bool HasDefault = false
+		for k in Items[I].Actions.length {
+			if k % 2 == 0 && Items[I].Actions[k] == "default" {
+				HasDefault = true
+			}
+		}
+		if HasDefault {
+			invoked Id, "default"
+			dismiss Id, 2
+			return
+		}
+		Items[I].Until = -1
+		Items[I].Open = true
+		str On = Screen.copy
+		open_panel "bell", On
+	}
+
+	void tray_asked const str &What {
+		list str W = What.split " "
+		if W[0] == "quiet" {
+			Quiet = !Quiet
+		} else if W[0] == "clear" {
+			list long Ids
+			for N in Items {
+				Ids.add N.Id
+			}
+			Items.clear
+			for Id in Ids {
+				closed Id, 2
+			}
+		} else if W[0] == "dismiss" {
+			dismiss W[1].to_long, 2
+			return
+		} else if W[0] == "toggle" {
+			int I = index_of W[1].to_long
+			if I >= 0 {
+				Items[I].Open = !Items[I].Open
+				Items[I].Read = true
+			}
+		} else if W[0] == "action" && W.length >= 3 {
+			long Id = W[1].to_long
+			invoked Id, W[2 to].join(" ")
+			dismiss Id, 2
+			return
+		}
+		changed_notices
+	}
+
+	// the list or the control centre, on the screen asked from: shown, or
+	// hidden if it was showing
+	void open_panel const str &What, const str &On {
+		if What == "bell" {
+			Control.hide
+			if Tray.showing {
+				Tray.hide
+				show_popups
+				return
+			}
+			for i in Items.length {
+				Items[i].Read = true
+				Items[i].Until = Items[i].Until > 0 ? -1 : Items[i].Until
+			}
+			if On.length > 0 {
+				Tray.set_screen On
+			}
+			Tray.show
+			Pops.hide
+			changed_notices
+		} else if What == "control" {
+			Tray.hide
+			if Control.showing {
+				Control.hide
+				return
+			}
+			Control.Quiet = Quiet
+			if On.length > 0 {
+				Control.set_screen On
+			}
+			Control.show
+			Control.read_all
+			Control.fit
+			Control.C.redraw
 		}
 	}
 
@@ -256,6 +598,10 @@ object bar : gui.window {
 		icon_button RightX + 6.0, "launcher", LAUNCHER
 		icon_button RightX + 38.0, "keyboard", KEYBOARD
 		icon_button RightX + 70.0, "bell", BELL
+		if Unread > 0 {
+			C.set_color NEEDS_YOU
+			C.fill_circle RightX + 70.0 + 23.0, 15.0, 3.5
+		}
 		C.set_color BORDER
 		C.fill_rectangle RightX + 106.0, 16, 1, 16
 		double Sx = RightX + 111.0
@@ -307,6 +653,14 @@ object bar : gui.window {
 			cabpatch.spawn shell.get("CABBAR") + " launcher"
 		} else if Kind == KEYBOARD {
 			cabpatch.spawn "wvkbd-mobintl"
+		} else if Kind == BELL || Kind == CONTROL {
+			str What = Kind == BELL ? "bell" : "control"
+			if First {
+				str On = Screen.copy
+				open_panel What, On
+			} else {
+				Asked = What
+			}
 		}
 	}
 }
@@ -323,20 +677,28 @@ int main int Argc, str Argv[] {
 		L.run
 		return 0
 	}
+	if Argc >= 2 && Argv[1] == "keys" {
+		keyhelp K
+		K.run
+		return 0
+	}
 	list str Screens = gui.screens
 	if Screens.length == 0 {
 		Screens.add ""
 	}
-	// a bar on each screen; the first runs, the others show beside it
-	list bar Bars
-	for Name in Screens {
+	// a bar on each screen; the first runs, and holds the others, which
+	// show beside it
+	bar Main
+	Main.Screen = Screens[0].copy
+	Main.First = true
+	for i in 1 to Screens.length - 1 {
 		bar B
-		B.Screen = Name.copy
-		Bars.add B
+		B.Screen = Screens[i].copy
+		Main.Others.add B
 	}
-	for i in 1 to Bars.length - 1 {
-		Bars[i].show
+	for i in Main.Others.length {
+		Main.Others[i].show
 	}
-	Bars[0].run
+	Main.run
 	return 0
 }

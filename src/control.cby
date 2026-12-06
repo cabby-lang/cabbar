@@ -1,0 +1,517 @@
+// control.cby -- the control centre, from the bar's status button: Wi-Fi,
+// Bluetooth, Quiet and the screens as tiles; the sound and the screen's
+// brightness as sliders; what's playing; how the computer's doing; and
+// lock, and log out, restart and power off, each asked twice.
+//
+// It's cards in a column at the top right, as the mockup has it, and as
+// high as what it has to show (no player open: no card for one).
+
+use gui
+use os
+use time
+use shell
+use media
+use power
+use volume
+use printing
+use networks
+use bluetooth
+use brightness
+use local look
+use local cabpatch
+
+const int CONTROL_WIDTH = 420
+const int TILE_HIGH = 64
+
+object control : gui.window {
+	gui.canvas C
+	bool Quiet                 // as the bar says (it holds notifications)
+	str Asked                  // for the bar: "quiet"
+	str Sure                   // a session button clicked once: clicked again, it's done
+	list str Zones
+	list double ZoneX
+	list double ZoneY
+	list double ZoneW
+	list double ZoneH
+	int Ticks
+	long LastSet               // when a slider last set its level, in ms (dragging sets few)
+
+	// what it shows, read every couple of seconds while it shows
+	str WifiName
+	bool WifiOn
+	bool HasWifi
+	bool BtThere
+	bool BtOn
+	str BtDevice
+	int Volume
+	bool Muted
+	int Bright
+	str Player
+	str Title
+	str Artist
+	bool Playing
+	double Cpu
+	str Load
+	long MemUsed
+	long MemAll
+	long DiskFree
+	long DiskAll
+	list str Jobs
+	list str Screens
+
+	void build {
+		set_title "cabbar-control"
+		set_panel "top right"
+		set_margins BAR_HEIGHT + 8, 8, 0, 0
+		set_room -1
+		set_keyboard "on_click"
+		set_size CONTROL_WIDTH, 600
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_mouse_move moved
+		C.on_wheel wheeled
+		every time.milliseconds(500), tick
+		read_all
+		fit
+	}
+
+	// ---- what it shows
+
+	void read_all {
+		WifiName = networks.wifi_name
+		HasWifi = shell.program_status({"sh", "-c", "command -v nmcli >/dev/null"}) == 0
+		WifiOn = WifiName.length > 0
+		if HasWifi && !WifiOn {
+			WifiOn = shell.run("nmcli radio wifi 2>/dev/null").trim == "enabled"
+		}
+		BtThere = bluetooth.available
+		BtOn = BtThere && bluetooth.is_on
+		BtDevice = ""
+		if BtOn {
+			for D in bluetooth.devices {
+				if D.connected && BtDevice.length == 0 {
+					BtDevice = D.name.copy
+				}
+			}
+		}
+		read_often
+		Screens = cabpatch.screens
+	}
+
+	// what changes from moment to moment
+	void read_often {
+		Volume = volume.level
+		Muted = volume.muted
+		Bright = brightness.can_set ? brightness.level : -1
+		Player = media.player
+		if Player.length > 0 {
+			Title = media.title
+			Artist = media.artist
+			Playing = media.playing
+		}
+		Cpu = os.cpu_use
+		list double L = os.load
+		Load = L.length > 0 ? L[0].text(2) : ""
+		MemUsed = os.memory_used
+		MemAll = os.memory_total
+		DiskFree = os.free_space directories_home
+		DiskAll = DiskFree + os.used_space(directories_home)
+		Jobs.clear
+		if printing.can_print {
+			Jobs = printing.jobs
+		}
+	}
+
+	str directories_home {
+		return shell.get "HOME"
+	}
+
+	void tick {
+		if !showing {
+			return
+		}
+		Ticks++
+		if Ticks % 4 == 0 {
+			read_often
+			fit
+			C.redraw
+		}
+		if Ticks % 20 == 0 {
+			read_all
+		}
+	}
+
+	// as high as what it shows: asked of the compositor when that changes
+	void fit {
+		int H = (int)tall
+		if H != height {
+			set_size CONTROL_WIDTH, H
+		}
+	}
+
+	double sliders_high {
+		return Bright >= 0 ? 156.0 : 86.0
+	}
+
+	double tall {
+		double H = (double)(TILE_HIGH * 2 + 8) + 8.0 + sliders_high + 8.0
+		if Player.length > 0 {
+			H += 76.0 + 8.0
+		}
+		H += 132.0 + 8.0
+		if Jobs.length > 0 {
+			H += 44.0 + 8.0
+		}
+		H += 48.0
+		if Sure.length > 0 {
+			H += 28.0
+		}
+		return H
+	}
+
+	// ---- drawing
+
+	void mark double X, double Y, double W, double H, const str &Does {
+		ZoneX.add X
+		ZoneY.add Y
+		ZoneW.add W
+		ZoneH.add H
+		Zones.add Does.copy
+	}
+
+	void draw {
+		Zones.clear
+		ZoneX.clear
+		ZoneY.clear
+		ZoneW.clear
+		ZoneH.clear
+		C.fill_with "transparent"
+		double W = (double)CONTROL_WIDTH
+		double Half = (W - 8.0) / 2.0
+		double Y = 0.0
+		// the tiles
+		str WifiState = !HasWifi && WifiName.length == 0 ? "Not here" : (WifiName.length > 0 ? WifiName.copy : (WifiOn ? "Not connected" : "Off"))
+		draw_tile 0.0, Y, Half, "wifi", "Wi-Fi", WifiState, WifiOn, "wifi"
+		str BtState = !BtThere ? "Not here" : (BtDevice.length > 0 ? BtDevice.copy : (BtOn ? "On" : "Off"))
+		draw_tile Half + 8.0, Y, Half, "bluetooth", "Bluetooth", BtState, BtOn, "bluetooth"
+		Y += (double)(TILE_HIGH + 8)
+		draw_tile 0.0, Y, Half, "quiet", "Quiet", Quiet ? "Notifications held" : "Notifications on", Quiet, "quiet"
+		str ScreenState = Screens.length == 0 ? "One" : (Screens.length == 1 ? Screens[0].split(" ")[0] : Screens.length.text + " screens")
+		draw_tile Half + 8.0, Y, Half, "screen", "Screen", ScreenState, false, ""
+		Y += (double)TILE_HIGH + 8.0
+		// the sliders
+		double SlidersH = sliders_high
+		look.card_at C, 0.0, Y, W, SlidersH
+		double SliderY = Y + 16.0
+		draw_slider SliderY, Muted ? "muted" : "volume", "Volume", Volume, Muted ? "Muted: the icon turns it back on" : "The icon mutes it", "volume"
+		if Bright >= 0 {
+			draw_slider SliderY + 70.0, "brightness", "Brightness", Bright, "", "brightness"
+		}
+		Y += SlidersH + 8.0
+		// what's playing
+		if Player.length > 0 {
+			look.card_at C, 0.0, Y, W, 76.0
+			C.set_color BORDER
+			C.fill_round_rectangle 14.0, Y + 14.0, 48.0, 48.0, CONTROL_RADIUS
+			look.icon C, "music", 28.0, Y + 28.0, 20.0, SUBTEXT
+			C.set_font "Sans Bold 13"
+			C.set_color TEXT
+			C.write 76.0, Y + 18.0, look.fitted(C, Title.length > 0 ? Title : "Nothing playing", W - 76.0 - 130.0)
+			C.set_font "Sans 12"
+			C.set_color SUBTEXT
+			str By = Artist.length > 0 ? Artist + " · " + Player : Player.copy
+			C.write 76.0, Y + 38.0, look.fitted(C, By, W - 76.0 - 130.0)
+			double ButtonsX = W - 124.0
+			look.icon C, "previous", ButtonsX + 8.0, Y + 30.0, 16.0, TEXT
+			mark ButtonsX, Y + 22.0, 32.0, 32.0, "previous"
+			C.set_color ACCENT
+			C.fill_circle ButtonsX + 58.0, Y + 38.0, 18.0
+			look.icon C, Playing ? "pause" : "play", ButtonsX + 50.0, Y + 30.0, 16.0, ON_ACCENT
+			mark ButtonsX + 40.0, Y + 20.0, 36.0, 36.0, "play"
+			look.icon C, "next", ButtonsX + 88.0, Y + 30.0, 16.0, TEXT
+			mark ButtonsX + 80.0, Y + 22.0, 32.0, 32.0, "next"
+			Y += 84.0
+		}
+		// how the computer's doing
+		look.card_at C, 0.0, Y, W, 132.0
+		double CellW = (W - 32.0 - 12.0) / 2.0
+		if power.has_battery {
+			int B = power.battery_percent
+			str Color = B <= 15 ? DANGER.copy : GOOD.copy
+			draw_stat 16.0, Y + 16.0, CellW, "Battery", B.text + "%", (double)B / 100.0, Color, power.charging ? "Charging" : (power.plugged_in ? "Plugged in" : "On battery")
+		} else {
+			draw_stat 16.0, Y + 16.0, CellW, "Uptime", look_uptime, 1.0, GOOD, "Since it was turned on"
+		}
+		draw_stat 28.0 + CellW, Y + 16.0, CellW, "Processor", ((int)(Cpu + 0.5)).text + "%", Cpu / 100.0, ACCENT, "load " + Load
+		double MemPart = MemAll > 0 ? (double)MemUsed / (double)MemAll : 0.0
+		draw_stat 16.0, Y + 74.0, CellW, "Memory", gb(MemUsed), MemPart, ACCENT, "of " + gb(MemAll)
+		double DiskPart = DiskAll > 0 ? 1.0 - (double)DiskFree / (double)DiskAll : 0.0
+		draw_stat 28.0 + CellW, Y + 74.0, CellW, "Disk", gb(DiskFree) + " free", DiskPart, ACCENT, "of " + gb(DiskAll)
+		Y += 140.0
+		// printing
+		if Jobs.length > 0 {
+			look.card_at C, 0.0, Y, W, 44.0
+			look.icon C, "printer", 16.0, Y + 13.0, 18.0, TEXT
+			C.set_font "Sans 13"
+			C.set_color TEXT
+			str Words = "Printing " + Jobs[0]
+			C.write 44.0, Y + 13.0, Words
+			if Jobs.length > 1 {
+				C.set_color SUBTEXT
+				C.write 44.0 + C.text_width(Words + " "), Y + 13.0, "· " + (Jobs.length - 1).text + " more waiting"
+			}
+			Y += 52.0
+		}
+		// the session's buttons
+		if Sure.length > 0 {
+			C.set_font "Sans 13"
+			C.set_color DANGER
+			look.write_centered C, W / 2.0, Y + 4.0, "Click " + Sure.lower + " again to do it"
+			Y += 28.0
+		}
+		list str Names = {"Settings", "Lock", "Log out", "Restart", "Power off"}
+		list str Icons = {"settings", "lock", "logout", "reboot", "power"}
+		double ButtonW = (W - 32.0) / 5.0
+		for i in 5 {
+			double X = (ButtonW + 8.0) * (double)i
+			bool Asking = Sure == Names[i]
+			if Asking {
+				C.set_color DANGER
+				C.fill_round_rectangle X, Y, ButtonW, 48.0, CARD_RADIUS
+			} else {
+				look.card_at C, X, Y, ButtonW, 48.0
+			}
+			str Ink = Asking ? ON_ACCENT.copy : ((int)i == 4 ? DANGER.copy : TEXT.copy)
+			look.icon C, Icons[i], X + ButtonW / 2.0 - 10.0, Y + 14.0, 20.0, Ink
+			mark X, Y, ButtonW, 48.0, "session " + Names[i]
+		}
+	}
+
+	str look_uptime {
+		long S = system_uptime
+		long Hours = S / 3600
+		if Hours >= 48 {
+			return (Hours / 24).text + " days"
+		}
+		return Hours.text + " h " + ((S % 3600) / 60).text + " min"
+	}
+
+	long system_uptime {
+		str Up = shell.run("cut -d. -f1 /proc/uptime 2>/dev/null").trim
+		return Up.is_long ? Up.to_long : 0
+	}
+
+	// bytes as GB: "5.1 GB"
+	str gb long Bytes {
+		double G = (double)Bytes / 1000000000.0
+		return G < 10.0 ? G.text(1) + " GB" : ((long)(G + 0.5)).text + " GB"
+	}
+
+	void draw_tile double X, double Y, double W, const str &Icon, const str &Name, const str &State, bool On, const str &Does {
+		if On {
+			C.set_color ACCENT
+			C.fill_round_rectangle X, Y, W, (double)TILE_HIGH, CARD_RADIUS
+		} else {
+			look.card_at C, X, Y, W, (double)TILE_HIGH
+		}
+		str Ink = On ? ON_ACCENT.copy : TEXT.copy
+		look.icon C, Icon, X + 14.0, Y + 22.0, 20.0, Ink
+		C.set_font "Sans Bold 13"
+		C.set_color Ink
+		C.write X + 46.0, Y + 13.0, Name
+		C.set_font "Sans 12"
+		C.write X + 46.0, Y + 33.0, look.fitted(C, State, W - 58.0)
+		if Does.length > 0 {
+			mark X, Y, W, (double)TILE_HIGH, Does
+		}
+	}
+
+	// a slider, its track 6 high: Level out of 100 (-1: not known)
+	void draw_slider double Y, const str &Icon, const str &Name, int Level, const str &Detail, const str &Does {
+		double W = (double)CONTROL_WIDTH
+		look.icon C, Icon, 16.0, Y, 18.0, TEXT
+		mark 12.0, Y - 4.0, 26.0, 26.0, Does + " icon"
+		C.set_font "Sans 13"
+		C.set_color TEXT
+		C.write 44.0, Y + 1.0, Name
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		str Value = Level >= 0 ? Level.text + "%" : "?"
+		C.write W - 16.0 - C.text_width(Value), Y + 2.0, Value
+		double TrackX = 16.0
+		double TrackW = W - 32.0
+		double TrackY = Y + 30.0
+		double Part = Level >= 0 ? (double)Level / 100.0 : 0.0
+		C.set_color TRACK
+		C.fill_round_rectangle TrackX, TrackY, TrackW, 6.0, 3.0
+		C.set_color ACCENT
+		C.fill_round_rectangle TrackX, TrackY, TrackW * Part, 6.0, 3.0
+		C.set_color TEXT
+		C.fill_circle TrackX + TrackW * Part, TrackY + 3.0, 8.0
+		mark TrackX - 8.0, TrackY - 10.0, TrackW + 16.0, 26.0, Does
+		if Detail.length > 0 {
+			C.set_color SUBTEXT
+			C.write 16.0, TrackY + 16.0, Detail
+		}
+	}
+
+	void draw_stat double X, double Y, double W, const str &Name, const str &Value, double Part, const str &Color, const str &Detail {
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write X, Y, Name
+		C.set_font "Sans Bold 12"
+		C.set_color TEXT
+		C.write X + W - C.text_width(Value), Y, Value
+		double P = Part < 0.0 ? 0.0 : (Part > 1.0 ? 1.0 : Part)
+		C.set_color TRACK
+		C.fill_round_rectangle X, Y + 22.0, W, 4.0, 2.0
+		C.set_color Color
+		C.fill_round_rectangle X, Y + 22.0, W * P, 4.0, 2.0
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write X, Y + 32.0, look.fitted(C, Detail, W)
+	}
+
+	// ---- doing things
+
+	// the zone under the mouse ("": none)
+	str zone_at double X, double Y {
+		long i = Zones.length - 1
+		while i >= 0 {
+			bool In = X >= ZoneX[i] && X < ZoneX[i] + ZoneW[i] && Y >= ZoneY[i] && Y < ZoneY[i] + ZoneH[i]
+			if In {
+				return Zones[i].copy
+			}
+			i--
+		}
+		return ""
+	}
+
+	// the level a slider's track gives at X
+	int level_at double X {
+		double Part = (X - 16.0) / ((double)CONTROL_WIDTH - 32.0)
+		int L = (int)(Part * 100.0 + 0.5)
+		return L < 0 ? 0 : (L > 100 ? 100 : L)
+	}
+
+	void set_level const str &Which, int Level {
+		if Which == "volume" {
+			volume.set Level
+			Volume = Level
+			if Muted {
+				volume.unmute
+				Muted = false
+			}
+		} else if Which == "brightness" {
+			brightness.set Level
+			Bright = Level
+		}
+	}
+
+	void clicked {
+		double X = (double)C.mouse_x
+		str Does = zone_at X, (double)C.mouse_y
+		if !Does.starts_with("session ") {
+			Sure = ""
+		}
+		if Does == "wifi" && HasWifi {
+			shell.run_program {"nmcli", "radio", "wifi", WifiOn ? "off" : "on"}
+			WifiOn = !WifiOn
+		} else if Does == "bluetooth" && BtThere {
+			if BtOn {
+				bluetooth.turn_off
+			} else {
+				bluetooth.turn_on
+			}
+			BtOn = bluetooth.is_on
+		} else if Does == "quiet" {
+			Asked = "quiet"
+			Quiet = !Quiet
+		} else if Does == "volume" || Does == "brightness" {
+			set_level Does, level_at(X)
+		} else if Does == "volume icon" {
+			if Muted {
+				volume.unmute
+			} else {
+				volume.mute
+			}
+			Muted = !Muted
+		} else if Does == "previous" {
+			media.previous
+		} else if Does == "play" {
+			media.play_pause
+			Playing = !Playing
+		} else if Does == "next" {
+			media.next
+		} else if Does.starts_with "session " {
+			str Name = Does[8 to]
+			session Name
+		}
+		fit
+		C.redraw
+	}
+
+	// a slider dragged: its level, set at most every tenth of a second
+	void moved {
+		if !gui.mouse_held {
+			return
+		}
+		str Does = zone_at((double)C.mouse_x, (double)C.mouse_y)
+		if Does != "volume" && Does != "brightness" {
+			return
+		}
+		long Now = (long)time.now / 1000000
+		int Level = level_at((double)C.mouse_x)
+		if Does == "volume" {
+			Volume = Level
+		} else {
+			Bright = Level
+		}
+		if Now - LastSet >= 100 {
+			LastSet = Now
+			set_level Does, Level
+		}
+		C.redraw
+	}
+
+	// the wheel over a slider: up or down by 5
+	void wheeled {
+		str Does = zone_at((double)C.mouse_x, (double)C.mouse_y)
+		int Step = C.wheel_steps > 0.0 ? 5 : -5
+		if Does == "volume" || Does == "volume icon" {
+			set_level "volume", Volume + Step < 0 ? 0 : (Volume + Step > 100 ? 100 : Volume + Step)
+		} else if Does == "brightness" || Does == "brightness icon" {
+			set_level "brightness", Bright + Step < 0 ? 0 : (Bright + Step > 100 ? 100 : Bright + Step)
+		}
+		C.redraw
+	}
+
+	// Settings opens Cabpatch's settings; the others are asked twice
+	void session const str &Name {
+		if Name == "Settings" || Name == "Lock" {
+			Sure = ""
+			hide
+			if Name == "Lock" {
+				cabpatch.spawn "swaylock -f -c 11111b"
+			} else {
+				cabpatch.spawn "xdg-open \"${XDG_CONFIG_HOME:-$HOME/.config}/cabpatch/config.cby\""
+			}
+			return
+		}
+		if Sure != Name {
+			Sure = Name.copy
+			return
+		}
+		Sure = ""
+		hide
+		if Name == "Log out" {
+			cabpatch.run "exit"
+		} else if Name == "Restart" {
+			cabpatch.spawn "systemctl reboot"
+		} else if Name == "Power off" {
+			cabpatch.spawn "systemctl poweroff"
+		}
+	}
+}
