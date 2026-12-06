@@ -140,6 +140,8 @@ object launcher : gui.window {
 	list program Found      // what's shown: those matching what's typed
 	str Typed
 	int Chosen
+	bool Done                // acted on (a program started): once a showing
+	long Since               // when it was shown
 
 	void build {
 		set_title "cabbar-launcher"
@@ -153,12 +155,16 @@ object launcher : gui.window {
 		C.on_click clicked
 		on_key typed
 		Programs = launcher.programs
+		Done = false
+		Since = look.now_ms
 		find
 	}
 
 	// ready to be shown again (by the bar, which keeps it): nothing typed,
 	// the programs read again
 	void fresh {
+		Done = false
+		Since = look.now_ms
 		Typed = ""
 		Programs = launcher.programs
 		find
@@ -255,9 +261,13 @@ object launcher : gui.window {
 	}
 
 	void start int I {
+		if Done {
+			return
+		}
 		if I < 0 || I >= (int)Found.length {
 			return
 		}
+		Done = true
 		str Command = Found[I].Command.copy
 		files.append launcher.history_file, Command + "\n"
 		cabpatch.spawn Command
@@ -265,6 +275,9 @@ object launcher : gui.window {
 	}
 
 	void typed {
+		if Done || !look.settled(Since) {
+			return
+		}
 		str K = key
 		if K == "escape" {
 			close

@@ -4,6 +4,7 @@
 // are to become one library.
 
 use gui
+use time
 
 // ---- colors (Catppuccin Mocha's), as constants every file that uses look has
 
@@ -188,4 +189,16 @@ void look.switch gui.canvas &C, double X, double Y, bool On {
 	C.fill_round_rectangle X, Y, 36.0, 20.0, 10.0
 	C.set_color On ? ON_ACCENT : TEXT
 	C.fill_circle On ? X + 26.0 : X + 10.0, Y + 10.0, 7.0
+}
+
+// now, in milliseconds (for how long something's been shown)
+long look.now_ms {
+	return (long)time.now / 1000000
+}
+
+// whether keys should be taken yet by a window shown at Since: not in its
+// first moment, when keys still held from the shortcut that showed it
+// (Super+d) can come to it
+bool look.settled long Since {
+	return look.now_ms - Since >= 150
 }

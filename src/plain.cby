@@ -237,6 +237,8 @@ object plain_menu : gui.window {
 	int Chosen
 	list double ItemLefts    // where each item shown is, as last drawn
 	list double ItemRights
+	bool Done                // acted on (a program started): once a showing
+	long Since               // when it was shown
 
 	void build {
 		set_title "cabbar-menu"
@@ -250,6 +252,8 @@ object plain_menu : gui.window {
 		C.on_draw draw
 		C.on_click clicked
 		on_key typed
+		Done = false
+		Since = look.now_ms
 		if Session {
 			All = {"lock", "log out", "restart", "power off"}
 		} else {
@@ -260,6 +264,8 @@ object plain_menu : gui.window {
 
 	// ready to be shown again: nothing typed, the programs read again
 	void fresh {
+		Done = false
+		Since = look.now_ms
 		Typed = ""
 		if Session {
 			All = {"lock", "log out", "restart", "power off"}
@@ -327,8 +333,12 @@ object plain_menu : gui.window {
 
 	// the chosen one: started (or, for the session, done); it closes
 	void start {
+		if Done {
+			return
+		}
 		if Chosen < 0 || Chosen >= (int)Found.length {
 			if Typed.length > 0 && !Session {
+				Done = true
 				// (what's typed, as a command, as dmenu_run does)
 				str Command = Typed.copy
 				close
@@ -336,6 +346,7 @@ object plain_menu : gui.window {
 			}
 			return
 		}
+		Done = true
 		str Name = Found[Chosen].copy
 		close
 		if Session {
@@ -347,6 +358,9 @@ object plain_menu : gui.window {
 	}
 
 	void typed {
+		if Done || !look.settled(Since) {
+			return
+		}
 		str K = key
 		if K == "escape" {
 			close

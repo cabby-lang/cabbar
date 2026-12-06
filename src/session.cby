@@ -11,6 +11,8 @@ const int SESSION_CARD = 120
 object session : gui.window {
 	gui.canvas C
 	int Chosen
+	bool Done                // acted on (a program started): once a showing
+	long Since               // when it was shown
 
 	void build {
 		set_title "cabbar-session"
@@ -24,9 +26,13 @@ object session : gui.window {
 		C.on_click clicked
 		C.on_mouse_move moved
 		on_key typed
+		Done = false
+		Since = look.now_ms
 	}
 
 	void fresh {
+		Done = false
+		Since = look.now_ms
 		Chosen = 0
 	}
 
@@ -89,6 +95,10 @@ object session : gui.window {
 	}
 
 	void act {
+		if Done {
+			return
+		}
+		Done = true
 		int I = Chosen
 		close
 		if I == 0 {
@@ -103,6 +113,9 @@ object session : gui.window {
 	}
 
 	void typed {
+		if Done || !look.settled(Since) {
+			return
+		}
 		str K = key
 		if K == "escape" {
 			close
