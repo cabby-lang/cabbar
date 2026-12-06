@@ -42,6 +42,7 @@ use local control
 use local plain
 use local session
 use local wallpaper
+use local catcher
 
 const int WORKSPACE = 1   // (what's clicked: a kind of zone)
 const int OVERVIEW = 2
@@ -166,6 +167,11 @@ object bar : gui.window {
 	popups Pops
 	tray Tray
 	control Control
+	catcher Away             // a click away from a popup on this bar's screen
+	str PanelScreen          // where the control centre or the list is open
+	launcher Launch          // kept, so it shows at once (the first bar's)
+	keyhelp Keys
+	session Leave
 
 	void build {
 		set_title "cabbar"
@@ -204,6 +210,17 @@ object bar : gui.window {
 		str Now = dates.now.format "hh:mm"
 		if Now != Minute {
 			C.redraw
+		}
+		if Away.Asked {
+			// a click away from what's open: it's closed
+			Away.Asked = false
+			Away.hide
+			Calendar.hide
+			if First {
+				close_panels
+			} else {
+				Asked = "away"
+			}
 		}
 		if !First {
 			return
@@ -255,19 +272,45 @@ object bar : gui.window {
 		if !Bus.is_open {
 			return
 		}
-		Serving = Bus.own_name "org.freedesktop.Notifications"
-		if !Serving {
-			return
+		// (cabbar's own: `cabbar launcher` asks the bar to show it, at once)
+		if Bus.own_name "org.cabby.Cabbar" {
+			Bus.serve "/org/cabby/Cabbar"
 		}
-		Bus.serve "/org/freedesktop/Notifications"
-		Bus.describe "/org/freedesktop/Notifications", NOTIFICATIONS_XML
+		Serving = Bus.own_name "org.freedesktop.Notifications"
+		if Serving {
+			Bus.serve "/org/freedesktop/Notifications"
+			Bus.describe "/org/freedesktop/Notifications", NOTIFICATIONS_XML
+		}
 		Bus.on_call answer
+	}
+
+	// the screen being worked on, as Cabpatch says ("": it doesn't)
+	str focused_screen {
+		for Line in cabpatch.screens {
+			if Line.ends_with " focused" {
+				list str Parts = Line.split " "
+				return Parts[0].copy
+			}
+		}
+		return Screen.copy
 	}
 
 	void answer {
 		json Values = Bus.call_values
 		dbus.message A = dbus.answer
 		str Name = Bus.call_name
+		if Bus.call_interface == "org.cabby.Cabbar" {
+			// Show "launcher", "keys", "session", "control", "bell"
+			if Name == "Show" && Values.length == 1 {
+				str What = Values[0].str
+				Bus.reply A   // (answered first: the one asking needn't wait)
+				str On = focused_screen
+				open_panel What, On
+			} else {
+				Bus.fail "org.freedesktop.DBus.Error.UnknownMethod", "no method " + Name
+			}
+			return
+		}
 		if Name == "Notify" {
 			A.add_uint notify(Values)
 		} else if Name == "GetCapabilities" {
@@ -484,11 +527,89 @@ object bar : gui.window {
 
 	// the list or the control centre, on the screen asked from: shown, or
 	// hidden if it was showing
+	// the catcher of the bar on a screen, over it (or taken away)
+	void cover const str &On, bool Covered {
+		if On == Screen || On.length == 0 {
+			if Covered {
+				Away.cover On
+			} else {
+				Away.hide
+			}
+			return
+		}
+		for i in Others.length {
+			if Others[i].Screen == On {
+				if Covered {
+					Others[i].Away.cover On
+				} else {
+					Others[i].Away.hide
+				}
+			}
+		}
+	}
+
+	// the control centre and the list closed (a click away from them)
+	void close_panels {
+		bool Open = Control.showing || Tray.showing
+		Control.hide
+		Tray.hide
+		if Open {
+			str Was = PanelScreen.copy
+			cover Was, false
+			show_popups
+		}
+	}
+
+	// one of those that cover the screen (the launcher, the keys, the
+	// session): what's open closed, and it shown, ready, on the screen On
+	void open_overlay const str &What, const str &On {
+		close_panels
+		Calendar.hide
+		Away.hide
+		if What == "launcher" {
+			Launch.fresh
+			if On.length > 0 {
+				Launch.set_screen On
+			}
+			Launch.show
+			Launch.C.redraw
+		} else if What == "keys" {
+			Keys.fresh
+			if On.length > 0 {
+				Keys.set_screen On
+			}
+			Keys.show
+			Keys.C.redraw
+		} else if What == "session" {
+			Leave.fresh
+			if On.length > 0 {
+				Leave.set_screen On
+			}
+			Leave.show
+			Leave.C.redraw
+		}
+	}
+
 	void open_panel const str &What, const str &On {
+		if What == "away" {
+			close_panels
+			return
+		}
+		if What == "launcher" || What == "keys" || What == "session" {
+			open_overlay What, On
+			return
+		}
+		if (What == "bell" || What == "control") && !Control.showing && !Tray.showing {
+			// (a click away closes it)
+			PanelScreen = On.copy
+			cover On, true
+		}
 		if What == "bell" {
 			Control.hide
 			if Tray.showing {
 				Tray.hide
+				str Was = PanelScreen.copy
+				cover Was, false
 				show_popups
 				return
 			}
@@ -506,6 +627,8 @@ object bar : gui.window {
 			Tray.hide
 			if Control.showing {
 				Control.hide
+				str Was = PanelScreen.copy
+				cover Was, false
 				return
 			}
 			Control.Quiet = Quiet
@@ -649,15 +772,24 @@ object bar : gui.window {
 		} else if Kind == CLOCK {
 			if Calendar.showing {
 				Calendar.hide
+				Away.hide
 			} else {
 				Calendar.Back = 0
+				str On = Screen.copy
+				// (a click away closes it: under it, what catches one)
+				Away.cover On
 				if Screen.length > 0 {
 					Calendar.set_screen Screen
 				}
 				Calendar.show
 			}
 		} else if Kind == LAUNCHER {
-			cabpatch.spawn shell.get("CABBAR") + " launcher"
+			if First {
+				str On = Screen.copy
+				open_overlay "launcher", On
+			} else {
+				Asked = "launcher"
+			}
 		} else if Kind == KEYBOARD {
 			cabpatch.spawn "wvkbd-mobintl"
 		} else if Kind == BELL || Kind == CONTROL {
@@ -672,6 +804,18 @@ object bar : gui.window {
 	}
 }
 
+// asks the bar running to show What (the launcher, the keys...): whether it did
+bool cabbar_ask const str &What {
+	dbus.bus Bus = dbus.try_session
+	if !Bus.is_open {
+		return false
+	}
+	dbus.message M = dbus.method_call "org.cabby.Cabbar", "/org/cabby/Cabbar", "org.cabby.Cabbar", "Show"
+	M.add_str What
+	Bus.try_call M
+	return Bus.error == ""
+}
+
 int main int Argc, str Argv[] {
 	// (where this cabbar is, to start it again for the launcher)
 	str Me = Argv[0].copy
@@ -679,6 +823,19 @@ int main int Argc, str Argv[] {
 		Me = directories.current + "/" + Me
 	}
 	shell.set "CABBAR", Me
+	// the launcher, the keys, the session: shown by the bar running, at
+	// once, if there is one; else on their own
+	bool Overlay = Argc >= 2 && (Argv[1] == "launcher" || Argv[1] == "keys" || Argv[1] == "session")
+	bool Menu = Argc >= 2 && Argv[1] == "menu"
+	if Overlay || Menu {
+		str What = Argv[1].copy
+		if Menu && Argc >= 3 && Argv[2] == "--session" {
+			What = "menu-session"
+		}
+		if cabbar_ask What {
+			return 0
+		}
+	}
 	if Argc >= 2 && Argv[1] == "launcher" {
 		launcher L
 		L.run
@@ -719,6 +876,7 @@ int main int Argc, str Argv[] {
 				B.Screen = Name.copy
 				Bars.add B
 			}
+			Bars[0].First = true
 			for i in 1 to Bars.length - 1 {
 				Bars[i].show
 			}

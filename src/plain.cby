@@ -19,7 +19,10 @@ use volume
 use networks
 use processes
 use directories
+use dbus
 use local cabpatch
+use local keyhelp
+use local session
 
 const int PLAIN_HIGH = 24
 const str PLAIN_FONT = "Mono 10"
@@ -66,6 +69,11 @@ object plain_bar : gui.window {
 	list double Rights
 	str Status
 	process Watch
+	bool First               // the first screen's: it keeps the menu, and answers `cabbar menu`
+	dbus.bus Bus
+	plain_menu Menu
+	keyhelp Keys
+	session Leave
 
 	void build {
 		set_title "cabbar-minimal"
@@ -84,6 +92,44 @@ object plain_bar : gui.window {
 		Watch.start "cabpatch msg subscribe"
 		Workspaces = cabpatch.workspaces
 		Status = plain.status
+		if First {
+			serve
+		}
+	}
+
+	// `cabbar menu` (and keys, session) asks this bar, which shows its own at once
+	void serve {
+		Bus = dbus.try_session
+		if !Bus.is_open || !Bus.own_name("org.cabby.Cabbar") {
+			return
+		}
+		Bus.serve "/org/cabby/Cabbar"
+		Bus.on_call answer
+	}
+
+	void answer {
+		json Values = Bus.call_values
+		dbus.message A = dbus.answer
+		if Bus.call_name != "Show" || Values.length != 1 {
+			Bus.fail "org.freedesktop.DBus.Error.UnknownMethod", "no method " + Bus.call_name
+			return
+		}
+		str What = Values[0].str
+		Bus.reply A   // (answered first: the one asking needn't wait)
+		if What == "menu" || What == "menu-session" || What == "launcher" {
+			Menu.Session = What == "menu-session"
+			Menu.fresh
+			Menu.show
+			Menu.C.redraw
+		} else if What == "keys" {
+			Keys.fresh
+			Keys.show
+			Keys.C.redraw
+		} else if What == "session" {
+			Leave.fresh
+			Leave.show
+			Leave.C.redraw
+		}
 	}
 
 	void changed {
@@ -204,6 +250,17 @@ object plain_menu : gui.window {
 		C.on_draw draw
 		C.on_click clicked
 		on_key typed
+		if Session {
+			All = {"lock", "log out", "restart", "power off"}
+		} else {
+			All = plain.ordered
+		}
+		find
+	}
+
+	// ready to be shown again: nothing typed, the programs read again
+	void fresh {
+		Typed = ""
 		if Session {
 			All = {"lock", "log out", "restart", "power off"}
 		} else {

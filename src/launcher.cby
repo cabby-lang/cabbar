@@ -156,6 +156,14 @@ object launcher : gui.window {
 		find
 	}
 
+	// ready to be shown again (by the bar, which keeps it): nothing typed,
+	// the programs read again
+	void fresh {
+		Typed = ""
+		Programs = launcher.programs
+		find
+	}
+
 	// Found, for what's typed
 	void find {
 		Found.clear

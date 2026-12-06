@@ -182,6 +182,15 @@ object keyhelp : gui.window {
 		find
 	}
 
+	// ready to be shown again: the keys asked of Cabpatch again, nothing typed
+	void fresh {
+		Lines = cabpatch.keys
+		All = keyhelp.bindings Lines
+		Typed = ""
+		Offset = 0.0
+		find
+	}
+
 	void find {
 		Shown.clear
 		Chosen = 0

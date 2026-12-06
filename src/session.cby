@@ -26,6 +26,10 @@ object session : gui.window {
 		on_key typed
 	}
 
+	void fresh {
+		Chosen = 0
+	}
+
 	list str names {
 		list str Out = {"Lock", "Log out", "Restart", "Power off"}
 		return Out

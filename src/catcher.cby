@@ -1,0 +1,44 @@
+// catcher.cby -- what catches a click away from a popup (the calendar, the
+// control centre, the notifications): a see-through panel over the screen
+// below the bar, under the popup. A click on it closes the popup (the bar
+// is left uncovered, so its buttons still work while one's open).
+
+use gui
+use local look
+
+object catcher : gui.window {
+	gui.canvas C
+	bool Asked               // clicked: for the bar, to close what's open
+
+	void build {
+		set_title "cabbar-away"
+		set_panel "all"
+		set_layer "top"
+		set_margins BAR_HEIGHT, 0, 0, 0
+		set_room -1
+		set_keyboard "none"
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+	}
+
+	void draw {
+		C.fill_with "transparent"
+	}
+
+	void clicked {
+		Asked = true
+	}
+
+	// over the screen named On ("": the one Cabpatch chooses), under what's shown next
+	void cover const str &On {
+		if showing {
+			return
+		}
+		if On.length > 0 {
+			set_screen On
+		}
+		show
+	}
+}
