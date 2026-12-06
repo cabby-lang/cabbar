@@ -1,0 +1,300 @@
+// launcher.cby -- the launcher: a search card and the programs it finds,
+// each its own card, over the screen dimmed behind them (the mockup's).
+//
+// The programs are the computer's own list: the .desktop files in
+// /usr/share/applications, /usr/local/share/applications and
+// ~/.local/share/applications. Before anything is typed it shows the ones
+// started most; typing finds them by name or command. Up and Down choose,
+// Enter starts one (through Cabpatch, so it opens there), Escape closes.
+// What's started is kept, a line each, in cabbar's own folder, so the most
+// used come first.
+
+use gui
+use files
+use directories
+use local look
+use local cabpatch
+
+const int MOST_SHOWN = 7
+
+struct program {
+	str Name
+	str Command
+	str What        // the .desktop file's Comment or GenericName
+	str Icon        // a PNG of its icon ("": none found; its first letter is shown)
+	int Uses
+}
+
+// what a .desktop file's Exec runs, without the %u, %F... a launcher fills in
+str launcher.command_of const str &Exec {
+	str Out = ""
+	list str Words = Exec.split " "
+	for Word in Words {
+		if Word.length >= 2 && Word[0] == '%' {
+			continue
+		}
+		Out = Out + (Out.length > 0 ? " " : "") + Word
+	}
+	return Out.replace "\"", ""
+}
+
+// an icon's PNG, 32 pixels, from the icon theme ("": none; its letter is shown)
+str launcher.icon_file const str &Icon {
+	if Icon.length == 0 {
+		return ""
+	}
+	if Icon[0] == '/' {
+		return ""   // (a picture of its own: its size isn't known)
+	}
+	list str Places
+	// (32 pixels, as the card has room for: the canvas draws a picture at its own size)
+	Places.add directories.home + "/.local/share/icons/hicolor/32x32/apps/"
+	Places.add "/usr/share/icons/hicolor/32x32/apps/"
+	for Place in Places {
+		str Path = Place + Icon + ".png"
+		if files.exists Path {
+			return Path
+		}
+	}
+	return ""
+}
+
+// how many times each command has been started, as kept
+str launcher.history_file {
+	return directories.save_folder("cabbar") + "/launched"
+}
+
+// the computer's programs, those started most first
+list program launcher.programs {
+	list program All
+	list str Folders
+	Folders.add "/usr/share/applications"
+	Folders.add "/usr/local/share/applications"
+	Folders.add directories.home + "/.local/share/applications"
+	list str Launched
+	if files.exists launcher.history_file {
+		Launched = files.lines launcher.history_file
+	}
+	for Folder in Folders {
+		if !directories.exists(Folder) {
+			continue
+		}
+		for Name in directories.list Folder {
+			if !Name.ends_with(".desktop") {
+				continue
+			}
+			program P
+			bool Hidden = false
+			bool InEntry = false
+			str File = Folder + "/" + Name
+			for Line in files.lines File {
+				if Line.starts_with "[" {
+					InEntry = Line == "[Desktop Entry]"
+				} else if InEntry {
+					if Line.starts_with("Name=") && P.Name.length == 0 {
+						P.Name = Line[5 to]
+					} else if Line.starts_with("Exec=") && P.Command.length == 0 {
+						str Exec = Line[5 to]
+						P.Command = launcher.command_of Exec
+					} else if Line.starts_with("Comment=") && P.What.length == 0 {
+						P.What = Line[8 to]
+					} else if Line.starts_with "GenericName=" {
+						P.What = Line[12 to]
+					} else if Line.starts_with "Icon=" {
+						str Icon = Line[5 to]
+						P.Icon = launcher.icon_file Icon
+					} else if Line == "NoDisplay=true" || Line == "Hidden=true" || Line == "Terminal=true" {
+						Hidden = true
+					}
+				}
+			}
+			if Hidden || P.Name.length == 0 || P.Command.length == 0 {
+				continue
+			}
+			for L in Launched {
+				if L == P.Command {
+					P.Uses++
+				}
+			}
+			All.add P
+		}
+	}
+	// most used first, then by name
+	for i in All.length {
+		for j in All.length - 1 - i {
+			program A = All[j].copy
+			program B = All[j + 1].copy
+			bool Swap = B.Uses > A.Uses || (B.Uses == A.Uses && B.Name.lower < A.Name.lower)
+			if Swap {
+				All[j] = B
+				All[j + 1] = A
+			}
+		}
+	}
+	return All
+}
+
+object launcher : gui.window {
+	gui.canvas C
+	list program Programs
+	list program Found      // what's shown: those matching what's typed
+	str Typed
+	int Chosen
+
+	void build {
+		set_title "cabbar-launcher"
+		set_panel "all"
+		set_layer "overlay"
+		set_room -1
+		set_keyboard "always"
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		on_key typed
+		Programs = launcher.programs
+		find
+	}
+
+	// Found, for what's typed
+	void find {
+		Found.clear
+		Chosen = 0
+		str Look = Typed.lower
+		for P in Programs {
+			if Found.length >= MOST_SHOWN {
+				break
+			}
+			if Look.length == 0 {
+				Found.add P.copy
+			} else if P.Name.lower.contains(Look) || P.Command.lower.contains(Look) {
+				Found.add P.copy
+			}
+		}
+	}
+
+	// where the column of cards starts, and its width
+	double left {
+		return ((double)C.width - 380.0) / 2.0
+	}
+
+	double top {
+		return (double)C.height / 2.0 - 240.0
+	}
+
+	void draw {
+		C.fill_with "#0b0b12d9"
+		double X = left
+		double Y = top
+		// the search card
+		C.set_color CARD
+		C.fill_round_rectangle X, Y, 380, 52, CARD_RADIUS
+		C.set_color ACCENT
+		C.set_line_width 1.0
+		C.round_rectangle X + 0.5, Y + 0.5, 379, 51, CARD_RADIUS
+		look.icon C, "search", X + 16.0, Y + 17.0, 18.0, SUBTEXT
+		C.set_font "Sans 15"
+		if Typed.length == 0 {
+			C.set_color SUBTEXT
+			C.write X + 46.0, Y + 16.0, "Search programs"
+		} else {
+			C.set_color TEXT
+			C.write X + 46.0, Y + 16.0, Typed
+			C.fill_rectangle X + 47.0 + C.text_width(Typed), Y + 15.0, 2, 22
+		}
+		// a card for each program found
+		double At = Y + 60.0
+		for i in Found.length {
+			bool Is = (int)i == Chosen
+			C.set_color CARD
+			C.fill_round_rectangle X, At, 380, 52, CARD_RADIUS
+			C.set_color Is ? ACCENT : BORDER
+			C.round_rectangle X + 0.5, At + 0.5, 379, 51, CARD_RADIUS
+			if Found[i].Icon.length > 0 {
+				C.image X + 14.0, At + 10.0, Found[i].Icon
+			} else {
+				C.set_color BORDER
+				C.fill_round_rectangle X + 14.0, At + 10.0, 32, 32, CONTROL_RADIUS
+				C.set_color SUBTEXT
+				C.set_font "Sans Bold 13"
+				str Letter = Found[i].Name[0 to 0].upper
+				look.write_centered C, X + 30.0, At + 18.0, Letter
+			}
+			C.set_color TEXT
+			C.set_font "Sans 14"
+			C.write X + 60.0, At + (Found[i].What.length > 0 ? 9.0 : 17.0), Found[i].Name
+			if Found[i].What.length > 0 {
+				C.set_color SUBTEXT
+				C.set_font "Sans 12"
+				C.write X + 60.0, At + 29.0, Found[i].What
+			}
+			if Is {
+				C.set_color SUBTEXT
+				C.set_font "Mono 12"
+				C.write X + 326.0, At + 19.0, "Enter"
+			}
+			At += 60.0
+		}
+		if Found.length == 0 && Typed.length > 0 {
+			look.card_at C, X, At, 380.0, 52.0
+			C.set_color SUBTEXT
+			C.set_font "Sans 13"
+			look.write_centered C, X + 190.0, At + 18.0, "No programs found"
+		}
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		look.write_centered C, X + 190.0, Y + 500.0, "Up, Down  choose     Enter  start     Esc  close"
+	}
+
+	void start int I {
+		if I < 0 || I >= (int)Found.length {
+			return
+		}
+		str Command = Found[I].Command.copy
+		files.append launcher.history_file, Command + "\n"
+		cabpatch.spawn Command
+		close
+	}
+
+	void typed {
+		str K = key
+		if K == "escape" {
+			close
+		} else if K == "enter" {
+			start Chosen
+		} else if K == "down" {
+			if Chosen < (int)Found.length - 1 {
+				Chosen++
+			}
+		} else if K == "up" {
+			if Chosen > 0 {
+				Chosen--
+			}
+		} else if K == "backspace" {
+			if Typed.length > 0 {
+				Typed = Typed[0 to Typed.length - 2]
+			}
+			find
+		} else if K.length == 1 {
+			Typed = Typed + K
+			find
+		}
+		C.redraw
+	}
+
+	// a card starts its program; anywhere else closes
+	void clicked {
+		double X = (double)C.mouse_x - left
+		double Y = (double)C.mouse_y - top - 60.0
+		if X >= 0.0 && X < 380.0 && Y >= 0.0 {
+			int I = (int)(Y / 60.0)
+			if Y - 60.0 * (double)I < 52.0 && I < (int)Found.length {
+				start I
+				return
+			}
+		}
+		if X < 0.0 || X >= 380.0 || (double)C.mouse_y < top || (double)C.mouse_y > top + 520.0 {
+			close
+		}
+	}
+}

@@ -2,6 +2,7 @@
 // screen, and what opens from it.
 //
 //	cabbar                (Cabpatch starts it: cabpatch.spawn "cabbar" in config.cby)
+//	cabbar launcher       the launcher on its own (bind it: Super+d)
 //
 // The bar is three islands on a see-through strip: the workspaces on the
 // left, the time in the middle, and on the right the launcher, the
@@ -18,8 +19,11 @@ use processes
 use volume
 use power
 use networks
+use shell
+use directories
 use local look
 use local cabpatch
+use local launcher
 
 const int WORKSPACE = 1   // (what's clicked: a kind of zone)
 const int OVERVIEW = 2
@@ -300,15 +304,25 @@ object bar : gui.window {
 				Calendar.show
 			}
 		} else if Kind == LAUNCHER {
-			// (cabbar's own launcher is next: fuzzel, or wofi, till then)
-			cabpatch.spawn "fuzzel || wofi --show drun"
+			cabpatch.spawn shell.get("CABBAR") + " launcher"
 		} else if Kind == KEYBOARD {
 			cabpatch.spawn "wvkbd-mobintl"
 		}
 	}
 }
 
-int main {
+int main int Argc, str Argv[] {
+	// (where this cabbar is, to start it again for the launcher)
+	str Me = Argv[0].copy
+	if !Me.starts_with("/") && Me.contains("/") {
+		Me = directories.current + "/" + Me
+	}
+	shell.set "CABBAR", Me
+	if Argc >= 2 && Argv[1] == "launcher" {
+		launcher L
+		L.run
+		return 0
+	}
 	list str Screens = gui.screens
 	if Screens.length == 0 {
 		Screens.add ""
