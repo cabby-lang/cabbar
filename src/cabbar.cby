@@ -197,7 +197,9 @@ object bar : gui.window {
 		C.on_click clicked
 		every time.milliseconds(100), tick
 		Watch.on_line changed
-		Watch.start "cabpatch msg subscribe"
+		// (the first bar is told things to do, too: Super+d's launcher, at
+		// once, with no program started for it)
+		Watch.start First ? "cabpatch msg subscribe tells" : "cabpatch msg subscribe"
 		refresh
 		Status.on_line status_changed
 		// (stopped when this bar ends: its input closes, and the shell stops it)
@@ -212,7 +214,24 @@ object bar : gui.window {
 		Workspaces = cabpatch.workspaces
 	}
 
+	void stop_reading {
+		Watch.stop
+		// (its input ended: the shell stops `cabbar status` itself, and
+		// ends; stopped, it would leave that running, and hold this open)
+		Status.end_input
+	}
+
 	void changed {
+		str Line = Watch.line
+		if Line.starts_with "tell " {
+			// (Cabpatch: tell launcher, or session, keys...)
+			if First {
+				str What = Line[5 to]
+				str On = focused_screen
+				open_panel What, On
+			}
+			return
+		}
 		refresh
 		C.redraw
 	}
@@ -1000,6 +1019,10 @@ int main int Argc, str Argv[] {
 				Bars[i].show
 			}
 			Bars[0].run
+			// (ended: what each bar was reading stopped, so the program ends too)
+			for i in Bars.length {
+				Bars[i].stop_reading
+			}
 		} else {
 			list wallpaper Papers
 			for Name in Each {
@@ -1033,5 +1056,11 @@ int main int Argc, str Argv[] {
 		Main.Others[i].show
 	}
 	Main.run
+	// (ended, asked or its session over: what the bars were reading stopped,
+	// so the program ends too, not waiting for Cabpatch to)
+	for i in Main.Others.length {
+		Main.Others[i].stop_reading
+	}
+	Main.stop_reading
 	return 0
 }

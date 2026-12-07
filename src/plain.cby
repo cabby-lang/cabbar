@@ -93,7 +93,8 @@ object plain_bar : gui.window {
 		C.on_click clicked
 		every time.seconds(5), tick
 		Watch.on_line changed
-		Watch.start "cabpatch msg subscribe"
+		// (the first bar is told things to do, too: Super+d's menu, at once)
+		Watch.start First ? "cabpatch msg subscribe tells" : "cabpatch msg subscribe"
 		Workspaces = cabpatch.workspaces
 		Status = plain.status StatusLine
 		StatusWatch.on_line status_changed
@@ -122,6 +123,12 @@ object plain_bar : gui.window {
 		}
 		str What = Values[0].str
 		Bus.reply A   // (answered first: the one asking needn't wait)
+		show_asked What
+	}
+
+	// the menu, the keys or the session's choices, as asked (by D-Bus, or
+	// told by Cabpatch: tell menu)
+	void show_asked const str &What {
 		// (asked again while it shows, as Super+d pressed twice: it closes)
 		bool Again = Menu.showing && (What == "menu" || What == "menu-session" || What == "launcher")
 		Again = Again || (Keys.showing && What == "keys") || (Leave.showing && What == "session")
@@ -150,7 +157,22 @@ object plain_bar : gui.window {
 		}
 	}
 
+	void stop_reading {
+		Watch.stop
+		// (its input ended: the shell stops `cabbar status` itself, and
+		// ends; stopped, it would leave that running, and hold this open)
+		StatusWatch.end_input
+	}
+
 	void changed {
+		str Line = Watch.line
+		if Line.starts_with "tell " {
+			if First {
+				str What = Line[5 to]
+				show_asked What
+			}
+			return
+		}
 		Workspaces = cabpatch.workspaces
 		C.redraw
 	}

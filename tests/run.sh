@@ -160,6 +160,18 @@ if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 	sleep 1
 	! msg layers | grep -q '^cabbar-launcher' || fail "the launcher, asked twice, closed: $(msg layers)"
 	echo "ok   asked again, the session and the launcher close (toggled, not stacked)"
+	# told by Cabpatch (tell launcher: Super+d in Cabby style), with no program started
+	msg tell launcher else spawn touch "$XDG_RUNTIME_DIR/instead" >/dev/null
+	wait_until layers '^cabbar-launcher overlay'
+	msg tell launcher >/dev/null
+	n=0
+	while msg layers | grep -q '^cabbar-launcher'; do
+		[ "$n" -lt 50 ] || fail "told again, the launcher closed: $(msg layers)"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	[ ! -f "$XDG_RUNTIME_DIR/instead" ] || fail "told: the bar did it, nothing else started"
+	echo "ok   told by Cabpatch (tell launcher): shown at once, and closed told again"
 	pkill -f "foot --app-id white" || true
 else
 	echo "(no grim, or no D-Bus session: the launcher and session not checked)"
