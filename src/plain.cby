@@ -159,7 +159,9 @@ object plain_bar : gui.window {
 
 	void stop_reading {
 		Watch.stop
-		StatusWatch.stop
+		// (its input ended: the shell stops `cabbar status` itself, and
+		// ends; stopped, it would leave that running, and hold this open)
+		StatusWatch.end_input
 	}
 
 	void changed {
