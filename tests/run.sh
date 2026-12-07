@@ -148,6 +148,18 @@ if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 		[ "$(pixel $X $Y)" -lt 128 ] || fail "the session showing after ${after}s: the white window under it dimmed ($(pixel $X $Y))"
 	done
 	echo "ok   the launcher, then the session: one at a time, the session showing and staying"
+	# asked again (Super+Shift+e twice): it closes
+	"$CABBAR" session || fail "cabbar session again"
+	n=0
+	while msg layers | grep -q '^cabbar-session'; do
+		[ "$n" -lt 50 ] || fail "the session closed when asked again: $(msg layers)"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	"$CABBAR" launcher && "$CABBAR" launcher || fail "cabbar launcher twice"
+	sleep 1
+	! msg layers | grep -q '^cabbar-launcher' || fail "the launcher, asked twice, closed: $(msg layers)"
+	echo "ok   asked again, the session and the launcher close (toggled, not stacked)"
 	pkill -f "foot --app-id white" || true
 else
 	echo "(no grim, or no D-Bus session: the launcher and session not checked)"
