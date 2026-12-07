@@ -4,4 +4,4 @@
 # session (dbus-run-session) with gdbus, to test the notification server.
 set -eu
 pacman -Syu --noconfirm --needed base-devel clang llvm git libffi pkgconf sdl3 \
-	wlroots0.20 wayland wayland-protocols libxkbcommon foot ttf-dejavu mesa procps-ng dbus glib2
+	wlroots0.20 wayland wayland-protocols libxkbcommon foot ttf-dejavu mesa procps-ng dbus glib2 grim gdb

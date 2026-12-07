@@ -57,6 +57,9 @@ echo "$out" | grep -q "asked: quiet" || fail "the control centre's Quiet: $out"
 echo "ok   the control centre: Quiet"
 panel keys "$(shot keys) key s; key c; key r; key e; key e; key n; wait 50; $(shot keys-found)" >/dev/null
 echo "ok   the keys, and searching them"
+line=$(timeout 10 "$CABBAR" status | head -n 1 || true)
+[ "$(printf '%s' "$line" | tr -cd '\t' | wc -c)" = 4 ] || fail "cabbar status: a line of five parts, not '$line'"
+echo "ok   cabbar status: what the bars show, a line of it"
 
 # the minimal style's bar and menu, the session, and a wallpaper
 nostyle() { CABBY_GUI_SCRIPT="wait 200; $2 close" env -u SDL_VIDEO_DRIVER "$CABBAR" $1 2>&1 | grep -v '^cabpatch:' || true; }
@@ -90,7 +93,17 @@ wait_until() {
 
 # (settings of its own: none, so Cabpatch's own gap and keys, not a first config's)
 printf 'int main {\n\treturn 0\n}\n' >"$XDG_RUNTIME_DIR/settings.cby"
-cabpatch -c "$XDG_RUNTIME_DIR/settings.cby" -s "$CABBAR" >"$LOG" 2>&1 &
+# (a D-Bus session of its own, so the bar answers `cabbar launcher` and the rest)
+if command -v dbus-daemon >/dev/null; then
+	DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)
+	export DBUS_SESSION_BUS_ADDRESS
+fi
+# (under gdb if it's there: a crash shows where it was)
+BAR="$CABBAR"
+if command -v gdb >/dev/null; then
+	BAR="gdb -q -batch -iex 'set debuginfod enabled off' -ex run -ex bt -ex 'info threads' --args $CABBAR"
+fi
+cabpatch -c "$XDG_RUNTIME_DIR/settings.cby" -s "$BAR" >"$LOG" 2>&1 &
 PID=$!
 export WAYLAND_DISPLAY=wayland-0
 
@@ -100,6 +113,45 @@ echo "ok   cabbar: a bar along the top, 48 high ($(msg layers | grep '^cabbar'))
 msg spawn foot --app-id one >/dev/null
 wait_until windows '^one 1 8 56 '
 echo "ok   a window tiled below it"
+
+# the launcher, then the session: one at a time, and the session staying
+# (a picture of a white window under it: dimmed while it's there)
+if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+	pixel() { grim -g "$1,$2 1x1" -t ppm - 2>/dev/null | tail -c 3 | od -An -tu1 | awk '{ print $1 }'; }
+	# (white by OSC 11, the terminal's background color: as every foot has it)
+	printf '#!/bin/sh\nprintf "\\033]11;#ffffff\\007\\033[2J"\nexec sleep 600\n' >"$XDG_RUNTIME_DIR/white.sh"
+	chmod +x "$XDG_RUNTIME_DIR/white.sh"
+	msg spawn foot --app-id white "$XDG_RUNTIME_DIR/white.sh" >/dev/null
+	wait_until windows '^white '
+	set -- $(msg windows | grep '^white ')
+	X=$(( $3 + $5 / 4 ))
+	Y=$(( $4 + $6 - 40 ))
+	n=0
+	until [ "$(pixel $X $Y)" -gt 200 ]; do
+		[ "$n" -lt 50 ] || fail "the white window, white ($(pixel $X $Y) at $X, $Y: $(msg windows))"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	"$CABBAR" launcher || fail "cabbar launcher, asking the bar"
+	wait_until layers '^cabbar-launcher overlay'
+	"$CABBAR" session || fail "cabbar session, asking the bar"
+	wait_until layers '^cabbar-session overlay'
+	n=0
+	while msg layers | grep -q '^cabbar-launcher'; do
+		[ "$n" -lt 50 ] || fail "the launcher gone when the session's shown: $(msg layers)"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	for after in 1 3; do
+		sleep $after
+		msg layers | grep -q '^cabbar-session overlay' || fail "the session still there after ${after}s: $(msg layers)"
+		[ "$(pixel $X $Y)" -lt 128 ] || fail "the session showing after ${after}s: the white window under it dimmed ($(pixel $X $Y))"
+	done
+	echo "ok   the launcher, then the session: one at a time, the session showing and staying"
+	pkill -f "foot --app-id white" || true
+else
+	echo "(no grim, or no D-Bus session: the launcher and session not checked)"
+fi
 
 msg spawn "$CABBAR" keys >/dev/null
 wait_until layers '^cabbar-keys '

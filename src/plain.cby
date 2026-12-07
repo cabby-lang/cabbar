@@ -39,20 +39,22 @@ const str PLAIN_MENU_TEXT = "#bbbbbb"
 const str PLAIN_MENU_LIT = "#005577"
 const str PLAIN_MENU_LIT_TEXT = "#eeeeee"
 
-// what the computer's doing, as one line: "W: home | VOL 64% | BAT 82% | 2026-12-07 05:50"
-str plain.status {
+// what the computer's doing, as one line: "W: home | VOL 64% | BAT 82% | 2026-12-07 05:50",
+// from a line of `cabbar status` (status_line)
+str plain.status const str &Line {
 	list str Parts
-	str Wifi = networks.wifi_name
-	if Wifi.length > 0 {
-		Parts.add "W: " + Wifi
-	}
-	int Level = volume.level
-	if Level >= 0 {
-		Parts.add volume.muted ? "VOL muted" : "VOL " + Level.text + "%"
-	}
-	if power.has_battery {
-		str Charging = power.charging ? " (charging)" : ""
-		Parts.add "BAT " + power.battery_percent.text + "%" + Charging
+	list str Got = Line.split "\t"
+	if Got.length >= 5 {
+		if Got[0].length > 0 {
+			Parts.add "W: " + Got[0]
+		}
+		if Got[1].to_int >= 0 {
+			Parts.add Got[2] == "muted" ? "VOL muted" : "VOL " + Got[1] + "%"
+		}
+		if Got[3].length > 0 {
+			str Charging = Got[4] == "charging" ? " (charging)" : ""
+			Parts.add "BAT " + Got[3] + "%" + Charging
+		}
 	}
 	Parts.add dates.now.format("yyyy-mm-dd hh:mm")
 	return Parts.join " | "
@@ -68,6 +70,8 @@ object plain_bar : gui.window {
 	list double Lefts        // ...and its left and right
 	list double Rights
 	str Status
+	str StatusLine           // the last line of `cabbar status`
+	process StatusWatch
 	process Watch
 	bool First               // the first screen's: it keeps the menu, and answers `cabbar menu`
 	dbus.bus Bus
@@ -91,7 +95,9 @@ object plain_bar : gui.window {
 		Watch.on_line changed
 		Watch.start "cabpatch msg subscribe"
 		Workspaces = cabpatch.workspaces
-		Status = plain.status
+		Status = plain.status StatusLine
+		StatusWatch.on_line status_changed
+		StatusWatch.start "\"$CABBAR\" status & read -r Done; kill $! 2>/dev/null"
 		if First {
 			serve
 		}
@@ -137,8 +143,13 @@ object plain_bar : gui.window {
 		C.redraw
 	}
 
+	void status_changed {
+		StatusLine = StatusWatch.line
+		tick
+	}
+
 	void tick {
-		Status = plain.status
+		Status = plain.status StatusLine
 		C.redraw
 	}
 

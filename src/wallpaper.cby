@@ -2,12 +2,17 @@
 // window, on each screen, as big as covers it (its middle kept, its shape
 // kept). A picture that isn't there: nothing's drawn, and Cabpatch's
 // background color shows.
+//
+// A photo made the screen's size takes a moment, so what's made is kept
+// (a BMP, quick to read, in ~/.cache/cabbar, named for the picture, when it
+// was last changed, and the size): the next start shows it at once.
 
 use gui
 use files
 use shell
 use images
 use directories
+use hashes
 
 // a path with ~ for the home folder, as the shell would have it
 str wallpaper.expanded const str &Path {
@@ -17,11 +22,36 @@ str wallpaper.expanded const str &Path {
 	return Path.copy
 }
 
+// where the last / in a path is (-1: none)
+int wallpaper.last_slash const str &Path {
+	int At = -1
+	for i in Path.length {
+		if Path[i] == '/' {
+			At = (int)i
+		}
+	}
+	return At
+}
+
+// where the picture made W by H is kept: named for the picture, when it was
+// changed and how big it is (a new picture, or the same one changed: a new name)
+str wallpaper.kept_file const str &Picture, int W, int H {
+	str Cache = shell.has("XDG_CACHE_HOME") ? shell.get("XDG_CACHE_HOME") : directories.home + "/.cache"
+	str Folder = Cache + "/cabbar"
+	int Slash = wallpaper.last_slash Picture
+	str Dir = Slash > 0 ? Picture[0 to Slash - 1] : (Slash == 0 ? "/" : ".")
+	str Name = Picture[Slash + 1 to]
+	directory D = directories.open Dir
+	str Key = Picture + " " + D.changed(Name).text + " " + D.size(Name).text
+	str Size = W.text + "x" + H.text
+	return Folder + "/wallpaper-" + Size + "-" + hashes.md5(Key) + ".bmp"
+}
+
 object wallpaper : gui.window {
 	gui.canvas C
 	str Screen
 	str Picture              // the picture asked for
-	str Ready                // it, made the screen's size ("": not yet)
+	images.picture Ready     // it, made the screen's size (empty: not yet, or none)
 	int ReadyWidth
 	int ReadyHeight
 
@@ -40,35 +70,58 @@ object wallpaper : gui.window {
 		C.on_draw draw
 	}
 
-	// the picture, covering W by H, saved where it can be drawn from (once a size)
+	// the picture, covering W by H: as kept, or made (and kept)
 	void make_ready int W, int H {
 		ReadyWidth = W
 		ReadyHeight = H
-		Ready = ""
+		images.picture None
+		Ready = None
 		if !files.exists(Picture) || !gui.is_picture(Picture) || W <= 0 || H <= 0 {
 			return
 		}
+		str Kept = wallpaper.kept_file Picture, W, H
+		if files.exists Kept {
+			Ready = images.load Kept
+			if Ready.width == W && Ready.height == H {
+				return
+			}
+		}
 		images.picture P = images.load Picture
+		// (the part of it with the screen's shape, from its middle, then scaled)
 		double Scale = (double)W / (double)P.width
 		if (double)H / (double)P.height > Scale {
 			Scale = (double)H / (double)P.height
 		}
-		int ScaledW = (int)((double)P.width * Scale + 0.5)
-		int ScaledH = (int)((double)P.height * Scale + 0.5)
-		if ScaledW < W {
-			ScaledW = W
+		int CutW = (int)((double)W / Scale + 0.5)
+		int CutH = (int)((double)H / Scale + 0.5)
+		if CutW > P.width {
+			CutW = P.width
 		}
-		if ScaledH < H {
-			ScaledH = H
+		if CutH > P.height {
+			CutH = P.height
 		}
-		images.picture Big = P.scaled ScaledW, ScaledH
-		int FromX = (ScaledW - W) / 2
-		int FromY = (ScaledH - H) / 2
-		images.picture Fit = Big.cropped FromX, FromY, W, H
-		str Dir = shell.has("XDG_RUNTIME_DIR") ? shell.get("XDG_RUNTIME_DIR") : "/tmp"
-		str Name = Screen.length > 0 ? Screen.replace("/", "_") : "screen"
-		Ready = Dir + "/cabbar-wallpaper-" + Name + "-" + W.text + "x" + H.text + ".png"
-		Fit.save Ready
+		int FromX = (P.width - CutW) / 2
+		int FromY = (P.height - CutH) / 2
+		images.picture Cut = P.cropped FromX, FromY, CutW, CutH
+		Ready = Cut.scaled W, H
+		keep Kept
+	}
+
+	// what's made, kept for the next start (and older ones that size gone)
+	void keep const str &Kept {
+		int Slash = wallpaper.last_slash Kept
+		str Folder = Kept[0 to Slash - 1]
+		str Name = Kept[Slash + 1 to]
+		str Size = ReadyWidth.text + "x" + ReadyHeight.text
+		if !directories.exists(Folder) {
+			directories.make Folder
+		}
+		for Old in directories.list Folder {
+			if Old.starts_with("wallpaper-" + Size + "-") && Old != Name {
+				files.delete Folder + "/" + Old
+			}
+		}
+		Ready.save Kept
 	}
 
 	void draw {
@@ -76,8 +129,8 @@ object wallpaper : gui.window {
 			make_ready C.width, C.height
 		}
 		C.fill_with "transparent"
-		if Ready.length > 0 {
-			C.image 0, 0, Ready
+		if !Ready.is_empty {
+			C.picture 0, 0, Ready
 		}
 	}
 }

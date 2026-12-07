@@ -2,8 +2,12 @@
 // each its own card, over the screen dimmed behind them (the mockup's).
 //
 // The programs are the computer's own list: the .desktop files in
-// /usr/share/applications, /usr/local/share/applications and
-// ~/.local/share/applications. Before anything is typed it shows the ones
+// ~/.local/share/applications, then /usr/local/share and /usr/share's (and
+// the rest of XDG_DATA_DIRS: Flatpak's), the first of each name kept. Only
+// those for this desktop that can start are shown: not another desktop's
+// (OnlyShowIn=GNOME; NotShowIn), not one whose program isn't installed
+// (TryExec, or its Exec), not a hidden one. Their icons are the icon
+// theme's (icons.cby), SVG or PNG. Before anything is typed it shows the ones
 // started most; typing finds them by name or command. Up and Down choose,
 // Enter starts one (through Cabpatch, so it opens there), Escape closes.
 // What's started is kept, a line each, in cabbar's own folder, so the most
@@ -12,8 +16,11 @@
 use gui
 use files
 use directories
+use images
+use shell
 use local look
 use local cabpatch
+use local icons
 
 const int MOST_SHOWN = 7
 
@@ -21,7 +28,7 @@ struct program {
 	str Name
 	str Command
 	str What        // the .desktop file's Comment or GenericName
-	str Icon        // a PNG of its icon ("": none found; its first letter is shown)
+	str Icon        // its icon's name (the .desktop file's Icon=: found as it's shown)
 	int Uses
 }
 
@@ -38,25 +45,74 @@ str launcher.command_of const str &Exec {
 	return Out.replace "\"", ""
 }
 
-// an icon's PNG, 32 pixels, from the icon theme ("": none; its letter is shown)
-str launcher.icon_file const str &Icon {
-	if Icon.length == 0 {
-		return ""
+// whether a command's program is installed: a file that can run, by its
+// path or on PATH ("env A=b prog" is prog's)
+bool launcher.installed const str &Command {
+	list str Words = Command.split " "
+	str Program = ""
+	for Word in Words {
+		if Word.length == 0 || Word == "env" || Word.contains("=") {
+			continue
+		}
+		Program = Word.copy
+		break
 	}
-	if Icon[0] == '/' {
-		return ""   // (a picture of its own: its size isn't known)
+	if Program.length == 0 {
+		return false
 	}
-	list str Places
-	// (32 pixels, as the card has room for: the canvas draws a picture at its own size)
-	Places.add directories.home + "/.local/share/icons/hicolor/32x32/apps/"
-	Places.add "/usr/share/icons/hicolor/32x32/apps/"
-	for Place in Places {
-		str Path = Place + Icon + ".png"
-		if files.exists Path {
-			return Path
+	if Program.contains "/" {
+		return files.exists Program
+	}
+	str Path = shell.has("PATH") ? shell.get("PATH") : "/usr/local/bin:/usr/bin:/bin"
+	for Dir in Path.split ":" {
+		if Dir.length > 0 && files.exists(Dir + "/" + Program) {
+			return true
 		}
 	}
-	return ""
+	return false
+}
+
+// the desktops this is (XDG_CURRENT_DESKTOP: "cabpatch"), as lower case
+list str launcher.desktops {
+	list str Out
+	if shell.has "XDG_CURRENT_DESKTOP" {
+		for D in shell.get("XDG_CURRENT_DESKTOP").split ":" {
+			if D.length > 0 {
+				Out.add D.lower
+			}
+		}
+	}
+	return Out
+}
+
+// whether a list of desktops (OnlyShowIn=GNOME;KDE;) names one of these
+bool launcher.names_one const str &List, const list str &Desktops {
+	for D in List.split ";" {
+		if D.length > 0 && Desktops.contains(D.lower) {
+			return true
+		}
+	}
+	return false
+}
+
+// the folders .desktop files are in, the user's first
+list str launcher.folders {
+	list str Folders
+	str Data = shell.has("XDG_DATA_HOME") ? shell.get("XDG_DATA_HOME") : directories.home + "/.local/share"
+	Folders.add Data + "/applications"
+	str Dirs = shell.has("XDG_DATA_DIRS") ? shell.get("XDG_DATA_DIRS") : "/usr/local/share:/usr/share"
+	for Dir in Dirs.split ":" {
+		if Dir.length > 0 && !Folders.contains(Dir + "/applications") {
+			Folders.add Dir + "/applications"
+		}
+	}
+	list str Usual = {"/usr/local/share/applications", "/usr/share/applications"}
+	for Dir in Usual {
+		if !Folders.contains(Dir) {
+			Folders.add Dir.copy
+		}
+	}
+	return Folders
 }
 
 // how many times each command has been started, as kept
@@ -67,10 +123,9 @@ str launcher.history_file {
 // the computer's programs, those started most first
 list program launcher.programs {
 	list program All
-	list str Folders
-	Folders.add "/usr/share/applications"
-	Folders.add "/usr/local/share/applications"
-	Folders.add directories.home + "/.local/share/applications"
+	list str Folders = launcher.folders
+	list str Seen            // the .desktop files' names already read: the first kept
+	list str Desktops = launcher.desktops
 	list str Launched
 	if files.exists launcher.history_file {
 		Launched = files.lines launcher.history_file
@@ -80,11 +135,13 @@ list program launcher.programs {
 			continue
 		}
 		for Name in directories.list Folder {
-			if !Name.ends_with(".desktop") {
+			if !Name.ends_with(".desktop") || Seen.contains(Name) {
 				continue
 			}
+			Seen.add Name.copy
 			program P
 			bool Hidden = false
+			str TryExec = ""
 			bool InEntry = false
 			str File = Folder + "/" + Name
 			for Line in files.lines File {
@@ -101,14 +158,39 @@ list program launcher.programs {
 					} else if Line.starts_with "GenericName=" {
 						P.What = Line[12 to]
 					} else if Line.starts_with "Icon=" {
-						str Icon = Line[5 to]
-						P.Icon = launcher.icon_file Icon
+						P.Icon = Line[5 to].trim
+					} else if Line.starts_with "TryExec=" {
+						TryExec = Line[8 to].trim
+					} else if Line.starts_with "Type=" {
+						Hidden = Hidden || Line != "Type=Application"
+					} else if Line.starts_with "OnlyShowIn=" {
+						str Only = Line[11 to]
+						Hidden = Hidden || !launcher.names_one(Only, Desktops)
+					} else if Line.starts_with "NotShowIn=" {
+						str Not = Line[10 to]
+						Hidden = Hidden || launcher.names_one(Not, Desktops)
 					} else if Line == "NoDisplay=true" || Line == "Hidden=true" || Line == "Terminal=true" {
 						Hidden = true
 					}
 				}
 			}
 			if Hidden || P.Name.length == 0 || P.Command.length == 0 {
+				continue
+			}
+			// (one whose program isn't installed: left behind, or a part of another)
+			if TryExec.length > 0 && !launcher.installed(TryExec) {
+				continue
+			}
+			if !launcher.installed(P.Command) {
+				continue
+			}
+			bool Twice = false
+			for Q in All {
+				if Q.Name == P.Name && Q.Command == P.Command {
+					Twice = true
+				}
+			}
+			if Twice {
 				continue
 			}
 			for L in Launched {
@@ -142,6 +224,9 @@ object launcher : gui.window {
 	int Chosen
 	bool Done                // acted on (a program started): once a showing
 	long Since               // when it was shown
+	icon_finder Icons
+	list str PictureNames    // icons read, by name, and their pictures (32 pixels)
+	list images.picture Pictures
 
 	void build {
 		set_title "cabbar-launcher"
@@ -185,6 +270,34 @@ object launcher : gui.window {
 				Found.add P.copy
 			}
 		}
+		for i in Found.length {
+			str Icon = Found[i].Icon.copy
+			read_icon Icon
+		}
+	}
+
+	// an icon's picture, read once (32 pixels, an SVG drawn at that size)
+	void read_icon const str &Name {
+		if Name.length == 0 || PictureNames.contains(Name) {
+			return
+		}
+		str File = Icons.find Name
+		images.picture Picture
+		if File.length > 0 {
+			Picture = images.load_fitted File, 32, 32
+		}
+		PictureNames.add Name.copy
+		Pictures.add Picture
+	}
+
+	// its index in Pictures, or -1 (none: its first letter is shown)
+	int picture_of const str &Name const {
+		for i in PictureNames.length {
+			if PictureNames[i] == Name {
+				return Pictures[i].is_empty ? -1 : (int)i
+			}
+		}
+		return -1
 	}
 
 	// where the column of cards starts, and its width
@@ -224,8 +337,12 @@ object launcher : gui.window {
 			C.fill_round_rectangle X, At, 380, 52, CARD_RADIUS
 			C.set_color Is ? ACCENT : BORDER
 			C.round_rectangle X + 0.5, At + 0.5, 379, 51, CARD_RADIUS
-			if Found[i].Icon.length > 0 {
-				C.image X + 14.0, At + 10.0, Found[i].Icon
+			int Pic = picture_of Found[i].Icon
+			if Pic >= 0 {
+				// (in the middle of its 32 pixels, if it isn't square)
+				double Px = X + 14.0 + (32.0 - (double)Pictures[Pic].width) / 2.0
+				double Py = At + 10.0 + (32.0 - (double)Pictures[Pic].height) / 2.0
+				C.picture Px, Py, Pictures[Pic]
 			} else {
 				C.set_color BORDER
 				C.fill_round_rectangle X + 14.0, At + 10.0, 32, 32, CONTROL_RADIUS
