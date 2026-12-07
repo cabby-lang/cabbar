@@ -214,6 +214,11 @@ object bar : gui.window {
 		Workspaces = cabpatch.workspaces
 	}
 
+	void stop_reading {
+		Watch.stop
+		Status.stop
+	}
+
 	void changed {
 		str Line = Watch.line
 		if Line.starts_with "tell " {
@@ -1012,6 +1017,10 @@ int main int Argc, str Argv[] {
 				Bars[i].show
 			}
 			Bars[0].run
+			// (ended: what each bar was reading stopped, so the program ends too)
+			for i in Bars.length {
+				Bars[i].stop_reading
+			}
 		} else {
 			list wallpaper Papers
 			for Name in Each {
@@ -1045,5 +1054,11 @@ int main int Argc, str Argv[] {
 		Main.Others[i].show
 	}
 	Main.run
+	// (ended, asked or its session over: what the bars were reading stopped,
+	// so the program ends too, not waiting for Cabpatch to)
+	for i in Main.Others.length {
+		Main.Others[i].stop_reading
+	}
+	Main.stop_reading
 	return 0
 }

@@ -157,6 +157,11 @@ object plain_bar : gui.window {
 		}
 	}
 
+	void stop_reading {
+		Watch.stop
+		StatusWatch.stop
+	}
+
 	void changed {
 		str Line = Watch.line
 		if Line.starts_with "tell " {
