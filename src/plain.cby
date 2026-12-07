@@ -122,6 +122,18 @@ object plain_bar : gui.window {
 		}
 		str What = Values[0].str
 		Bus.reply A   // (answered first: the one asking needn't wait)
+		// (asked again while it shows, as Super+d pressed twice: it closes)
+		bool Again = Menu.showing && (What == "menu" || What == "menu-session" || What == "launcher")
+		Again = Again || (Keys.showing && What == "keys") || (Leave.showing && What == "session")
+		if Again {
+			Menu.hide
+			Keys.hide
+			Leave.hide
+			return
+		}
+		Menu.hide
+		Keys.hide
+		Leave.hide
 		if What == "menu" || What == "menu-session" || What == "launcher" {
 			Menu.Session = What == "menu-session"
 			Menu.fresh
