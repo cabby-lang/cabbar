@@ -197,7 +197,9 @@ object bar : gui.window {
 		C.on_click clicked
 		every time.milliseconds(100), tick
 		Watch.on_line changed
-		Watch.start "cabpatch msg subscribe"
+		// (the first bar is told things to do, too: Super+d's launcher, at
+		// once, with no program started for it)
+		Watch.start First ? "cabpatch msg subscribe tells" : "cabpatch msg subscribe"
 		refresh
 		Status.on_line status_changed
 		// (stopped when this bar ends: its input closes, and the shell stops it)
@@ -213,6 +215,16 @@ object bar : gui.window {
 	}
 
 	void changed {
+		str Line = Watch.line
+		if Line.starts_with "tell " {
+			// (Cabpatch: tell launcher, or session, keys...)
+			if First {
+				str What = Line[5 to]
+				str On = focused_screen
+				open_panel What, On
+			}
+			return
+		}
 		refresh
 		C.redraw
 	}

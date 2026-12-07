@@ -126,9 +126,17 @@ list program launcher.programs {
 	list str Folders = launcher.folders
 	list str Seen            // the .desktop files' names already read: the first kept
 	list str Desktops = launcher.desktops
-	list str Launched
+	// how many times each command's been started (counted once, not again
+	// for each program: the list of what's started only grows)
+	lookup str int Uses
 	if files.exists launcher.history_file {
-		Launched = files.lines launcher.history_file
+		for L in files.lines launcher.history_file {
+			if Uses.contains L {
+				Uses[L] += 1
+			} else {
+				Uses[L] = 1
+			}
+		}
 	}
 	for Folder in Folders {
 		if !directories.exists(Folder) {
@@ -193,27 +201,39 @@ list program launcher.programs {
 			if Twice {
 				continue
 			}
-			for L in Launched {
-				if L == P.Command {
-					P.Uses++
-				}
+			if Uses.contains P.Command {
+				P.Uses = Uses[P.Command]
 			}
 			All.add P
 		}
 	}
 	// most used first, then by name
-	for i in All.length {
-		for j in All.length - 1 - i {
-			program A = All[j].copy
-			program B = All[j + 1].copy
-			bool Swap = B.Uses > A.Uses || (B.Uses == A.Uses && B.Name.lower < A.Name.lower)
-			if Swap {
-				All[j] = B
-				All[j + 1] = A
-			}
+	All.sort_with launcher.before
+	return All
+}
+
+// whether A comes before B: used more, or the same and first by name
+bool launcher.before const program &A, const program &B {
+	if A.Uses != B.Uses {
+		return A.Uses > B.Uses
+	}
+	return A.Name.lower < B.Name.lower
+}
+
+// what's in the folders .desktop files are in, said short: the same
+// while nothing's been added or taken away (then they needn't be read again)
+str launcher.folders_now {
+	str Said
+	for Folder in launcher.folders {
+		if directories.exists Folder {
+			list str Names = directories.list Folder
+			Said += Folder + ":" + Names.length.text + ":" + Names.join(",").length.text + ";"
 		}
 	}
-	return All
+	if files.exists launcher.history_file {
+		Said += "used:" + files.lines(launcher.history_file).length.text
+	}
+	return Said
 }
 
 object launcher : gui.window {
@@ -224,6 +244,7 @@ object launcher : gui.window {
 	int Chosen
 	bool Done                // acted on (a program started): once a showing
 	long Since               // when it was shown
+	str ReadWith             // the folders as they were when the programs were read
 	icon_finder Icons
 	list str PictureNames    // icons read, by name, and their pictures (32 pixels)
 	list images.picture Pictures
@@ -240,6 +261,7 @@ object launcher : gui.window {
 		C.on_click clicked
 		on_key typed
 		Programs = launcher.programs
+		ReadWith = launcher.folders_now
 		Done = false
 		Since = look.now_ms
 		find
@@ -251,7 +273,12 @@ object launcher : gui.window {
 		Done = false
 		Since = look.now_ms
 		Typed = ""
-		Programs = launcher.programs
+		// (read again only if programs have come or gone, or one's been started)
+		str Now = launcher.folders_now
+		if Now != ReadWith {
+			Programs = launcher.programs
+			ReadWith = Now
+		}
 		find
 	}
 
