@@ -154,6 +154,16 @@ Cabpatch with no screen and cabbar as its bar, and checks that it's a bar
 along the top that windows tile below, and that `cabbar keys` comes up
 over everything. GitHub runs it on Arch, and keeps the pictures it takes.
 
+## When something's wrong
+
+`cabbar --debug`, run from a terminal in your session (after `pkill -x
+cabbar`, so it's the only one), is the bar saying on stderr what's done
+with the launcher's icons: each time it's shown, which icon each card has
+(its file, or why there's none), and, from Cabby
+(`CABBY_DEBUG=pictures`), each window opened and hidden, each picture's
+texture made, and any picture that couldn't be drawn, with the reason.
+`cabbar --debug 2>&1 | tee ~/cabbar-debug.log` keeps it in a file too.
+
 ## Still to come
 
 Notifications' pictures sent as their data (the `image-data` hint, as
