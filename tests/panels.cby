@@ -1,14 +1,14 @@
 // Each of cabbar's panels on its own, with things to show, for a test
 // script to click and take pictures of (tests/run.sh, with no screen):
 //
-//	cabby tests/panels.cby popups|notifications|control|keys
+//	cabby tests/panels.cby popups|notifications|control|keys [ICON]
 
 use local ../src/look
 use local ../src/notices
 use local ../src/control
 use local ../src/keyhelp
 
-list notice samples {
+list notice samples const str &Icon {
 	list notice Out
 	list str Apps = {"Music Bus", "Thunderbird", "FindApps", "Cabpatch"}
 	list str Summaries = {"Recording saved", "Ana: Thursday lesson", "3 updates ready", "Settings reloaded"}
@@ -23,6 +23,10 @@ list notice samples {
 		N.At = notices.now_seconds - Ago[i]
 		N.Urgency = 1
 		N.Read = i > 0
+		if i == 0 {
+			// (an icon given as a file, as the image-path hint gives one)
+			N.Icon = Icon.copy
+		}
 		if i == 1 {
 			N.Actions.add "default"
 			N.Actions.add ""
@@ -36,9 +40,10 @@ list notice samples {
 
 int main int Argc, str Argv[] {
 	str Which = Argc > 1 ? Argv[1].copy : "control"
+	str Picture = Argc > 2 ? Argv[2].copy : ""
 	if Which == "popups" {
 		popups P
-		list notice All = samples
+		list notice All = samples Picture
 		for i in 2 {
 			P.Shown.add All[i].copy
 		}
@@ -47,7 +52,7 @@ int main int Argc, str Argv[] {
 		println "asked:", P.Asked
 	} else if Which == "notifications" {
 		tray T
-		T.Items = samples
+		T.Items = samples Picture
 		T.Items[1].Open = true
 		T.Serving = true
 		T.run
@@ -69,6 +74,9 @@ int main int Argc, str Argv[] {
 		control C
 		C.run
 		println "asked:", C.Asked
+		println "weather:", C.Weather.Temperature, C.Weather.Says
+		println "page:", C.Page, "rows:", C.RowName.join(", ")
+		println "failed:", C.Failed
 	}
 	return 0
 }

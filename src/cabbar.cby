@@ -8,6 +8,9 @@
 //	cabbar wallpaper PIC  a picture behind the windows, on each screen
 //	cabbar minimal        Cabpatch's minimal style's bar (plain.cby), and
 //	cabbar menu           its menu of programs (--session: of the session's)
+//	cabbar weather        the control centre's weather, asked for again (weather.cby)
+//	cabbar bluetooth connect|disconnect|forget ADDRESS
+//	                      what the control centre's list of devices does
 //
 // The bar is three islands on a see-through strip: the workspaces on the
 // left, the time in the middle, and on the right the launcher, the
@@ -45,6 +48,7 @@ use local plain
 use local session
 use local wallpaper
 use local catcher
+use local weather
 
 const int WORKSPACE = 1   // (what's clicked: a kind of zone)
 const int OVERVIEW = 2
@@ -326,6 +330,15 @@ object bar : gui.window {
 		if Serving {
 			Bus.serve "/org/freedesktop/Notifications"
 			Bus.describe "/org/freedesktop/Notifications", NOTIFICATIONS_XML
+			// (those kept from the last session: in the list, not popped up;
+			// numbered on from them)
+			Items = notices.kept
+			for N in Items {
+				if N.Id > Next {
+					Next = N.Id
+				}
+			}
+			changed_notices
 		}
 		Bus.on_call answer
 	}
@@ -365,7 +378,7 @@ object bar : gui.window {
 		if Name == "Notify" {
 			A.add_uint notify(Values)
 		} else if Name == "GetCapabilities" {
-			list str Can = {"body", "body-markup", "actions", "persistence"}
+			list str Can = {"body", "body-markup", "actions", "persistence", "icon-static"}
 			A.add_strs Can
 		} else if Name == "GetServerInformation" {
 			A.add_str "cabbar"
@@ -403,6 +416,9 @@ object bar : gui.window {
 		if Hints.has "urgency" {
 			N.Urgency = (int)Hints["urgency"].long
 		}
+		str ImagePath = Hints.has("image-path") ? Hints["image-path"].str_or("") : (Hints.has("image_path") ? Hints["image_path"].str_or("") : "")
+		str Entry = Hints.has("desktop-entry") ? Hints["desktop-entry"].str_or("") : ""
+		N.Icon = notices.icon_given Values[2].str, ImagePath, Entry
 		long Timeout = Values[7].long
 		if N.Urgency == 2 || Timeout == 0 {
 			N.Until = 0
@@ -463,8 +479,12 @@ object bar : gui.window {
 		return -1
 	}
 
-	// what's shown of the notifications, after a change
+	// what's shown of the notifications, after a change (and kept, for
+	// the next session)
 	void changed_notices {
+		if Serving {
+			notices.keep Items
+		}
 		Unread = 0
 		for N in Items {
 			if !N.Read {
@@ -948,6 +968,17 @@ int main int Argc, str Argv[] {
 		if cabbar_ask What {
 			return 0
 		}
+	}
+	if Argc >= 2 && Argv[1] == "weather" {
+		return weather.fetch
+	}
+	if Argc >= 4 && Argv[1] == "bluetooth" {
+		str Why = control.bluetooth_do Argv[2], Argv[3]
+		if Why.length > 0 {
+			stdout println "Error: " + Why
+			return 1
+		}
+		return 0
 	}
 	if Argc >= 2 && Argv[1] == "status" {
 		statuses
