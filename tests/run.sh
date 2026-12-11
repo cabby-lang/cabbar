@@ -25,6 +25,9 @@ chmod 700 "$XDG_RUNTIME_DIR"
 export XDG_RUNTIME_DIR XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1
 export LANG=C.UTF-8 SDL_VIDEO_DRIVER=wayland CABPATCH_LOG=-
+# (none of the desktop's helpers: gio with a runtime folder of its own
+# starts gvfs, which mounts itself there; GTK, the portals)
+export GIO_USE_VFS=local GTK_USE_PORTAL=0 GDK_DEBUG=no-portals
 # (a home of its own: nothing of this computer's, its icon theme or what's
 # been started from the launcher, in what's checked)
 export HOME=$XDG_RUNTIME_DIR/home
@@ -33,10 +36,16 @@ unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
 LOG=$XDG_RUNTIME_DIR/log
 PID=
 FAILED=0
+BUS=
 finish() {
 	[ -n "$PID" ] && kill "$PID" 2>/dev/null || true
+	[ -n "$BUS" ] && kill "$BUS" 2>/dev/null || true
 	[ "$FAILED" = 0 ] || { echo "--- the log"; cat "$LOG"; }
-	rm -rf "$XDG_RUNTIME_DIR"
+	# (what a desktop's helpers mounted in the runtime folder, if any did)
+	for Mount in "$XDG_RUNTIME_DIR/doc" "$XDG_RUNTIME_DIR/gvfs"; do
+		[ -d "$Mount" ] && { fusermount -u "$Mount" 2>/dev/null || fusermount3 -u "$Mount" 2>/dev/null || true; }
+	done
+	rm -rf "$XDG_RUNTIME_DIR" 2>/dev/null || true
 }
 trap finish EXIT
 fail() { echo "FAIL: $*"; FAILED=1; exit 1; }
@@ -121,7 +130,9 @@ wait_until() {
 printf 'int main {\n\treturn 0\n}\n' >"$XDG_RUNTIME_DIR/settings.cby"
 # (a D-Bus session of its own, so the bar answers `cabbar launcher` and the rest)
 if command -v dbus-daemon >/dev/null; then
-	DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)
+	Said=$(dbus-daemon --session --fork --print-address=1 --print-pid=1)
+	DBUS_SESSION_BUS_ADDRESS=$(echo "$Said" | sed -n 1p)
+	BUS=$(echo "$Said" | sed -n 2p)
 	export DBUS_SESSION_BUS_ADDRESS
 fi
 # (under gdb if it's there: a crash shows where it was)
