@@ -116,6 +116,13 @@ list str launcher.folders {
 }
 
 // how many times each command has been started, as kept
+// `cabbar --debug`: what it does with its icons, said on stderr
+void launcher.say const str &What {
+	if shell.has "CABBAR_DEBUG" {
+		stderr println "cabbar launcher: " + What
+	}
+}
+
 str launcher.history_file {
 	return directories.save_folder("cabbar") + "/launched"
 }
@@ -245,6 +252,8 @@ object launcher : gui.window {
 	bool Done                // acted on (a program started): once a showing
 	long Since               // when it was shown
 	str ReadWith             // the folders as they were when the programs were read
+	int Shows                // how many times it's been shown (for `cabbar --debug`)
+	bool Told                // what its cards show, said since it was shown
 	icon_finder Icons
 	list str PictureNames    // icons read, by name, and their pictures (32 pixels)
 	list images.picture Pictures
@@ -273,12 +282,16 @@ object launcher : gui.window {
 		Done = false
 		Since = look.now_ms
 		Typed = ""
+		Shows++
+		Told = false
 		// (read again only if programs have come or gone, or one's been started)
 		str Now = launcher.folders_now
-		if Now != ReadWith {
+		bool Again = Now != ReadWith
+		if Again {
 			Programs = launcher.programs
 			ReadWith = Now
 		}
+		launcher.say "shown (time " + Shows.text + "): " + Programs.length.text + " programs" + (Again ? ", read again" : ", as before") + "; " + PictureNames.length.text + " icons read so far"
 		find
 	}
 
@@ -312,6 +325,13 @@ object launcher : gui.window {
 		images.picture Picture
 		if File.length > 0 {
 			Picture = images.load_fitted File, 32, 32
+		}
+		if File.length == 0 {
+			launcher.say "icon '" + Name + "': not found in the icon theme"
+		} else if Picture.is_empty {
+			launcher.say "icon '" + Name + "': " + File + ", which couldn't be read"
+		} else {
+			launcher.say "icon '" + Name + "': " + File + " (" + Picture.width.text + "x" + Picture.height.text + ")"
 		}
 		PictureNames.add Name.copy
 		Pictures.add Picture
@@ -365,6 +385,10 @@ object launcher : gui.window {
 			C.set_color Is ? ACCENT : BORDER
 			C.round_rectangle X + 0.5, At + 0.5, 379, 51, CARD_RADIUS
 			int Pic = picture_of Found[i].Icon
+			if !Told {
+				str Shown = Pic >= 0 ? "picture " + Pic.text + " (" + Pictures[Pic].width.text + "x" + Pictures[Pic].height.text + ")" : "its letter (no picture for '" + Found[i].Icon + "')"
+				launcher.say "  card " + i.text + ": " + Found[i].Name + ": " + Shown
+			}
 			if Pic >= 0 {
 				// (in the middle of its 32 pixels, if it isn't square)
 				double Px = X + 14.0 + (32.0 - (double)Pictures[Pic].width) / 2.0
@@ -393,6 +417,10 @@ object launcher : gui.window {
 			}
 			At += 60.0
 		}
+		if !Told && Found.length > 0 {
+			launcher.say "  (drawn: " + C.width.text + "x" + C.height.text + ")"
+		}
+		Told = true
 		if Found.length == 0 && Typed.length > 0 {
 			look.card_at C, X, At, 380.0, 52.0
 			C.set_color SUBTEXT
@@ -414,6 +442,7 @@ object launcher : gui.window {
 		Done = true
 		str Command = Found[I].Command.copy
 		files.append launcher.history_file, Command + "\n"
+		launcher.say "started " + Command + "; closing"
 		cabpatch.spawn Command
 		close
 	}

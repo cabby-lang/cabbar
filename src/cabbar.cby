@@ -8,6 +8,7 @@
 //	cabbar wallpaper PIC  a picture behind the windows, on each screen
 //	cabbar minimal        Cabpatch's minimal style's bar (plain.cby), and
 //	cabbar menu           its menu of programs (--session: of the session's)
+//	cabbar --debug        the bar, saying what's done with the launcher's icons
 //	cabbar weather        the control centre's weather, asked for again (weather.cby)
 //	cabbar bluetooth connect|disconnect|forget ADDRESS
 //	                      what the control centre's list of devices does
@@ -956,6 +957,13 @@ int main int Argc, str Argv[] {
 		Me = directories.current + "/" + Me
 	}
 	shell.set "CABBAR", Me
+	// `cabbar --debug`: the bar, saying on stderr what's done with the
+	// launcher's icons (and Cabby, with every picture)
+	if Argc >= 2 && Argv[1] == "--debug" {
+		shell.set "CABBAR_DEBUG", "1"
+		shell.set "CABBY_DEBUG", "pictures"
+		stderr println "cabbar --debug: the launcher's icons, and Cabby's pictures, said here"
+	}
 	// the launcher, the keys, the session: shown by the bar running, at
 	// once, if there is one; else on their own
 	bool Overlay = Argc >= 2 && (Argv[1] == "launcher" || Argv[1] == "keys" || Argv[1] == "session")
