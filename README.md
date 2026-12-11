@@ -73,7 +73,11 @@ offers first (opens the mail, say); its ✕ dismisses it. The bell shows a
 dot for those not seen, and opens the list of them: a click on a card
 opens it, all of it and the program's buttons (**Open**, **Reply**...)
 with **Mark as read**; **Quiet** holds the popups (urgent ones still
-come), and **Clear all** dismisses them all.
+come), and **Clear all** dismisses them all. Each card has the program's
+icon (the one it gives, or its own from your icon theme; the bell if it
+has none). The list is kept between sessions, in
+`~/.local/state/cabbar/notifications.json` (the newest hundred, without
+their programs' buttons, as those programs may have gone).
 
 **The control centre** (the status button): tiles for Wi-Fi (through
 NetworkManager's `nmcli`), Bluetooth, Quiet and the screens; the volume
@@ -84,6 +88,27 @@ how long it's been on), the processor, the memory and the disk; what's
 printing; and Settings (Cabpatch's config.cby), Lock (`swaylock`), Log
 out, Restart and Power off, the last three asked twice. It's as high as
 what it has to show.
+
+Wi-Fi's and Bluetooth's tiles turn them on and off; the arrow on each
+opens its list in the control centre's place (the arrow at the top left,
+or Escape, goes back). Wi-Fi's has the networks near, the one joined
+first and then the strongest, looked for again every 20 seconds: click
+one to join it; one that's secured and not saved asks for its password
+(typed in the box, then **Join** or Enter), and asks again if it wasn't
+right. Bluetooth's has the devices connected, then paired, then those
+found while it's open (put headphones in pairing mode): click one to
+connect it (pairing with it first, if it's new), or, connected, to
+disconnect it. Joining and connecting are done beside the control
+centre, so it never waits for them.
+
+The weather card is what it's like outside now, from
+[wttr.in](https://wttr.in) (no key or account): asked for again, beside
+the control centre, when what's kept is half an hour old, and at once if
+it's clicked. It's where wttr.in finds you, or a place you name in
+`~/.config/cabbar/weather`: the place on the first line (`Sydney`,
+`New York, USA`, a postcode), and `fahrenheit` on the second for °F and
+mph. `cabbar weather` asks for it from a terminal. The card shows once
+the weather's been had (it needs `curl`).
 
 **The keys** (`cabbar keys`, bound to Super+slash above): every key
 Cabpatch has bound, as a person says it, in groups (Windows,
@@ -131,6 +156,6 @@ over everything. GitHub runs it on Arch, and keeps the pictures it takes.
 
 ## Still to come
 
-The weather card; Wi-Fi networks and Bluetooth devices to choose from
-(each tile's own list); notifications' icons and their history kept
-between sessions.
+Notifications' pictures sent as their data (the `image-data` hint, as
+Firefox and Chrome send a site's), not only as a file or an icon's name;
+a weather forecast for the days ahead.

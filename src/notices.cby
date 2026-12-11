@@ -7,17 +7,26 @@
 use gui
 use dates
 use time
+use files
+use directories
+use images
+use shell
+use json
 use local look
+use local icons
 
 const int POPUP_WIDTH = 380
 const int POPUP_CARD = 96        // a popup's card: the app, the summary, a line of the body
 const int MOST_POPUPS = 3
 const int TRAY_WIDTH = 420
 const int TRAY_TALLEST = 720
+const int MOST_KEPT = 100        // notifications kept between sessions
+const int NOTICE_ICON = 18       // a card's icon, beside the program's name
 
 struct notice {
 	long Id
 	str App
+	str Icon              // its icon: a name in the icon theme, or a file ("": the bell)
 	str Summary
 	str Body              // as plain text: its markup taken out
 	list str Actions      // the program's: a key, its label, a key, its label...
@@ -110,12 +119,131 @@ str notices.label const str &Key, const str &Label {
 	return Label.length > 0 ? Label.copy : Key.copy
 }
 
+// ---- icons: a notification's, as it gives it (the image-path hint, its
+// app_icon, or its desktop-entry's name), found in the icon theme
+
+// the icon a notification gives: a file ("file:///..." too) or a name
+str notices.icon_given const str &AppIcon, const str &ImagePath, const str &DesktopEntry {
+	str Given = ImagePath.length > 0 ? ImagePath.copy : (AppIcon.length > 0 ? AppIcon.copy : DesktopEntry.copy)
+	if Given.starts_with "file://" {
+		Given = Given[7 to]
+	}
+	if Given.ends_with ".desktop" {
+		Given = Given[0 to Given.length - 9]
+	}
+	return Given
+}
+
+// each panel's pictures of the icons, read once (NOTICE_ICON pixels)
+object notice_icons {
+	icon_finder Finder
+	list str Names
+	list images.picture Pictures
+
+	// its index in Pictures, read now if it hasn't been; -1: none to show
+	int picture const str &Name {
+		if Name.length == 0 {
+			return -1
+		}
+		for i in Names.length {
+			if Names[i] == Name {
+				return Pictures[i].is_empty ? -1 : (int)i
+			}
+		}
+		str File = Finder.find Name
+		images.picture Picture
+		if File.length > 0 {
+			Picture = images.load_fitted File, NOTICE_ICON, NOTICE_ICON
+		}
+		bool Empty = Picture.is_empty
+		Names.add Name.copy
+		Pictures.add Picture
+		return Empty ? -1 : (int)(Names.length - 1)
+	}
+
+	// the icon at X, Y: the notification's (true), else the bell in Color
+	bool draw gui.canvas &C, const str &Name, double X, double Y, const str &Color {
+		int P = picture Name
+		if P >= 0 {
+			C.picture X, Y, Pictures[P]
+			return true
+		}
+		look.icon C, "bell", X + 2.0, Y + 2.0, 14.0, Color
+		return false
+	}
+}
+
+// ---- kept between sessions: in ~/.local/state/cabbar/notifications.json
+// (the newest MOST_KEPT; their programs' buttons not, as those programs
+// may have gone)
+
+str notices.kept_file {
+	str State = shell.has("XDG_STATE_HOME") ? shell.get("XDG_STATE_HOME") : directories.home + "/.local/state"
+	return State + "/cabbar/notifications.json"
+}
+
+void notices.keep const list notice &Items {
+	json All = json.list
+	for i in Items.length {
+		if i >= MOST_KEPT {
+			break
+		}
+		json One = json.lookup
+		One.set_item "id", json.from_long(Items[i].Id)
+		One.set_item "app", json.from_str(Items[i].App)
+		One.set_item "icon", json.from_str(Items[i].Icon)
+		One.set_item "summary", json.from_str(Items[i].Summary)
+		One.set_item "body", json.from_str(Items[i].Body)
+		One.set_item "at", json.from_long(Items[i].At)
+		One.set_item "urgency", json.from_long((long)Items[i].Urgency)
+		One.set_item "read", json.from_bool(Items[i].Read)
+		All.add One
+	}
+	str File = notices.kept_file
+	str Folder = File[0 to File.length - 20]
+	if !directories.exists(Folder) {
+		directories.make Folder
+	}
+	// (written beside it, then put in its place: never half a file)
+	files.write File + ".new", All.text
+	files.rename File + ".new", File
+}
+
+list notice notices.kept {
+	list notice Out
+	str File = notices.kept_file
+	if !files.exists(File) {
+		return Out
+	}
+	json All = json.read files.read(File)
+	if !All.is_list {
+		return Out
+	}
+	for One in All {
+		notice N
+		N.Id = One["id"].long_or 0
+		N.App = One["app"].str_or ""
+		N.Icon = One["icon"].str_or ""
+		N.Summary = One["summary"].str_or ""
+		N.Body = One["body"].str_or ""
+		N.At = One["at"].long_or 0
+		N.Urgency = (int)One["urgency"].long_or(1)
+		N.Read = One["read"].bool_or true
+		N.Until = -1
+		if N.Id > 0 {
+			Out.add N
+		}
+	}
+	return Out
+}
+
 // ---- the popups: the newest few, at the top right, until they go
 
 object popups : gui.window {
 	gui.canvas C
 	list notice Shown        // newest first
 	str Asked                // for the bar: "dismiss 12", "open 12"
+	notice_icons Icons
 
 	void build {
 		set_title "cabbar-popups"
@@ -150,10 +278,10 @@ object popups : gui.window {
 		double W = (double)POPUP_WIDTH
 		str Edge = N.Urgency == 2 ? DANGER.copy : BORDER.copy
 		look.card_edged C, 0.0, Y, W, (double)POPUP_CARD, Edge
-		look.icon C, "bell", 16.0, Y + 15.0, 14.0, SUBTEXT
+		Icons.draw C, N.Icon, 14.0, Y + 13.0, SUBTEXT
 		C.set_font "Sans 12"
 		C.set_color SUBTEXT
-		C.write 38.0, Y + 13.0, look.fitted(C, N.App, W - 140.0)
+		C.write 40.0, Y + 13.0, look.fitted(C, N.App, W - 140.0)
 		str When = notices.ago N.At
 		C.write W - 40.0 - C.text_width(When), Y + 13.0, When
 		look.icon C, "close", W - 30.0, Y + 13.0, 14.0, SUBTEXT
@@ -191,6 +319,7 @@ object tray : gui.window {
 	list double ZoneY
 	list double ZoneW
 	list double ZoneH
+	notice_icons Icons
 
 	void build {
 		set_title "cabbar-notifications"
@@ -318,10 +447,16 @@ object tray : gui.window {
 		str Edge = Open ? ACCENT.copy : (Items[I].Urgency == 2 ? DANGER.copy : BORDER.copy)
 		look.card_edged C, 0.0, Y, W, H, Edge
 		mark 0.0, Y, W, H, "toggle " + Items[I].Id.text
-		look.icon C, "bell", 16.0, Y + 15.0, 14.0, Items[I].Read ? SUBTEXT : ACCENT
+		str IconName = Items[I].Icon.copy
+		bool Own = Icons.draw(C, IconName, 14.0, Y + 13.0, Items[I].Read ? SUBTEXT : ACCENT)
+		if Own && !Items[I].Read {
+			// (unread, with an icon of its own: a dot by it)
+			C.set_color ACCENT
+			C.fill_circle 33.0, Y + 14.0, 3.0
+		}
 		C.set_font "Sans 12"
 		C.set_color SUBTEXT
-		C.write 38.0, Y + 13.0, look.fitted(C, Items[I].App, W - 140.0)
+		C.write 40.0, Y + 13.0, look.fitted(C, Items[I].App, W - 140.0)
 		str When = notices.ago Items[I].At
 		C.write W - 44.0 - C.text_width(When), Y + 13.0, When
 		look.icon C, "close", W - 32.0, Y + 13.0, 14.0, SUBTEXT

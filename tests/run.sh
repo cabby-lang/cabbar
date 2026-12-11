@@ -59,6 +59,25 @@ echo "ok   a popup clicked opens it"
 out=$(panel control "$(shot control) press 1 100 100;")
 echo "$out" | grep -q "asked: quiet" || fail "the control centre's Quiet: $out"
 echo "ok   the control centre: Quiet"
+# the weather, as it's kept; Wi-Fi's list (nmcli a stand-in), and a password asked
+mkdir -p "$XDG_RUNTIME_DIR/fake" "$HOME/.cache/cabbar"
+printf '%s\tpartly\t24°\tPartly cloudy\t25°\t10%%\t14 km/h\tSydney\n' "$(date +%s)" >"$HOME/.cache/cabbar/weather"
+cat >"$XDG_RUNTIME_DIR/fake/nmcli" <<'NMCLI'
+#!/bin/sh
+case "$*" in
+*"device wifi list"*) printf '*:Home:82:WPA2\n:Home:60:WPA2\n:Cafe\\: guests:55:\n:Neighbours:40:WPA2\n::30:WPA2\n' ;;
+*"connection show"*) printf 'Home:802-11-wireless\nWired:802-3-ethernet\n' ;;
+*"radio wifi") echo enabled ;;
+*"wifi connect"*) echo "$*" >>"$(dirname "$0")/joined" ;;
+esac
+NMCLI
+chmod +x "$XDG_RUNTIME_DIR/fake/nmcli"
+out=$(PATH="$XDG_RUNTIME_DIR/fake:$PATH"; export PATH; panel control "press 1 190 30; wait 100; $(shot control-wifi) press 1 200 185; wait 100; key a; key b; $(shot control-password) key enter; pause 1000; wait 100;")
+echo "$out" | grep -q "weather: 24° Partly cloudy" || fail "the weather card, as it's kept: $out"
+echo "$out" | grep -q "page: wifi rows: Home, Cafe: guests, Neighbours" || fail "Wi-Fi's list, each network once, the one joined first: $out"
+grep -q "device wifi connect Neighbours password ab" "$XDG_RUNTIME_DIR/fake/joined" 2>/dev/null || fail "a network joined with the password typed: $(cat "$XDG_RUNTIME_DIR/fake/joined" 2>/dev/null)"
+echo "$out" | grep -q "failed: *$" || fail "joined, with nothing said against it: $out"
+echo "ok   the control centre: the weather, Wi-Fi's networks, and one joined with a password"
 panel keys "$(shot keys) key s; key c; key r; key e; key e; key n; wait 50; $(shot keys-found)" >/dev/null
 echo "ok   the keys, and searching them"
 line=$(timeout 10 "$CABBAR" status | head -n 1 || true)
@@ -80,6 +99,9 @@ if command -v dbus-run-session >/dev/null && command -v gdbus >/dev/null; then
 	echo "$out" | grep -q "(uint32 1,)" && echo "$out" | grep -q "(uint32 2,)" || fail "notifications given numbers: $out"
 	echo "$out" | grep -q "NotificationClosed (uint32 1, uint32 3)" || fail "closed, with the signal: $out"
 	echo "ok   the notification server: numbers given, closed with its signal"
+	KEPT=$HOME/.local/state/cabbar/notifications.json
+	grep -q '"summary":"Thursday"' "$KEPT" 2>/dev/null && ! grep -q '"summary":"Recording saved"' "$KEPT" || fail "the notifications kept for the next session (the one closed not): $(cat "$KEPT" 2>/dev/null)"
+	echo "ok   the notifications kept, for the next session"
 else
 	echo "(no dbus-run-session or gdbus: the notification server not tested)"
 fi

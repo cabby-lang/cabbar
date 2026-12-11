@@ -5,6 +5,12 @@
 //
 // It's cards in a column at the top right, as the mockup has it, and as
 // high as what it has to show (no player open: no card for one).
+//
+// Wi-Fi's and Bluetooth's tiles turn them on and off; their arrows open
+// their lists, in its place: the networks near (nmcli), to join, with a
+// password if it's asked; and the devices paired and found (BlueZ), to
+// connect, or pair with. Joining and connecting take a while, so they're
+// done beside it (nmcli, and `cabbar bluetooth`), never waited for.
 
 use gui
 use os
@@ -17,11 +23,15 @@ use printing
 use networks
 use bluetooth
 use brightness
+use processes
 use local look
 use local cabpatch
+use local weather
 
 const int CONTROL_WIDTH = 420
 const int TILE_HIGH = 64
+const int ROW_HIGH = 48          // a network's, or a device's, row in a list
+const int MOST_ROWS = 9
 
 object control : gui.window {
 	gui.canvas C
@@ -58,6 +68,29 @@ object control : gui.window {
 	long DiskAll
 	list str Jobs
 	list str Screens
+	weather_now Weather
+	process Fetch              // `cabbar weather`, when what's kept is old
+	bool Fetching
+	long LastFetch             // when it was last asked (seconds): not again for 5 minutes
+
+	// a tile's list, open in its place
+	str Page                   // "": the cards; "wifi" or "bluetooth"
+	list str RowName           // each row's name (a network's, a device's)
+	list str RowKey            // what's used to join it: the network's name, the device's address
+	list str RowDetail         // "Connected", "Saved", "82%"...
+	list bool RowOn            // connected
+	list bool RowLocked        // a network that asks for a password; a device not paired
+	list str RowIcon
+	process Scan               // nmcli asked to look again for networks
+	bool Scanning
+	bool Searching             // Bluetooth looking for devices nearby
+	str Asking                 // the network a password's being typed for
+	str Password
+	process Doing              // joining a network, connecting a device
+	bool Busy
+	str BusyWith               // what's being joined or connected
+	list str Said              // what it printed
+	str Failed                 // why it didn't work, as it said
 
 	void build {
 		set_title "cabbar-control"
@@ -72,6 +105,11 @@ object control : gui.window {
 		C.on_click clicked
 		C.on_mouse_move moved
 		C.on_wheel wheeled
+		on_key keyed
+		on_text typed
+		Fetch.on_line fetched
+		Scan.on_line scanned
+		Doing.on_line did
 		every time.milliseconds(500), tick
 		read_all
 		fit
@@ -98,6 +136,38 @@ object control : gui.window {
 		}
 		read_often
 		Screens = cabpatch.screens
+		read_weather
+	}
+
+	// ---- the weather: what's kept, and asked for again, beside it, when
+	// it's old (by `cabbar weather`: not when it's not cabbar running)
+
+	void read_weather {
+		Weather = weather.kept
+		if weather.stale(Weather) {
+			fetch_weather false
+		}
+	}
+
+	// (not more than every 5 minutes, unless it's clicked)
+	void fetch_weather bool Now {
+		if Fetching || Fetch.is_running || !shell.has("CABBAR") {
+			return
+		}
+		long Seconds = weather.now_seconds
+		if !Now && Seconds - LastFetch < 300 {
+			return
+		}
+		LastFetch = Seconds
+		Fetching = true
+		Fetch.start "\"$CABBAR\" weather >/dev/null 2>&1; echo done"
+	}
+
+	void fetched {
+		Fetching = false
+		Weather = weather.kept
+		fit
+		C.redraw
 	}
 
 	// what changes from moment to moment
@@ -130,9 +200,25 @@ object control : gui.window {
 
 	void tick {
 		if !showing {
+			// (hidden: its list closed, and Bluetooth's search stopped)
+			if Page.length > 0 {
+				leave_page
+			}
 			return
 		}
 		Ticks++
+		if Page.length > 0 {
+			if Ticks % 4 == 0 {
+				read_page
+				fit
+				C.redraw
+			}
+			// (networks looked for again every 20 seconds)
+			if Page == "wifi" && Ticks % 40 == 0 {
+				rescan
+			}
+			return
+		}
 		if Ticks % 4 == 0 {
 			read_often
 			fit
@@ -156,11 +242,17 @@ object control : gui.window {
 	}
 
 	double tall {
+		if Page.length > 0 {
+			return page_tall
+		}
 		double H = (double)(TILE_HIGH * 2 + 8) + 8.0 + sliders_high + 8.0
 		if Player.length > 0 {
 			H += 76.0 + 8.0
 		}
 		H += 132.0 + 8.0
+		if Weather.At > 0 {
+			H += 68.0 + 8.0
+		}
 		if Jobs.length > 0 {
 			H += 44.0 + 8.0
 		}
@@ -188,14 +280,24 @@ object control : gui.window {
 		ZoneW.clear
 		ZoneH.clear
 		C.fill_with "transparent"
+		if Page.length > 0 {
+			draw_page
+			return
+		}
 		double W = (double)CONTROL_WIDTH
 		double Half = (W - 8.0) / 2.0
 		double Y = 0.0
 		// the tiles
 		str WifiState = !HasWifi && WifiName.length == 0 ? "Not here" : (WifiName.length > 0 ? WifiName.copy : (WifiOn ? "Not connected" : "Off"))
 		draw_tile 0.0, Y, Half, "wifi", "Wi-Fi", WifiState, WifiOn, "wifi"
+		if HasWifi {
+			draw_arrow 0.0, Y, Half, WifiOn, "page wifi"
+		}
 		str BtState = !BtThere ? "Not here" : (BtDevice.length > 0 ? BtDevice.copy : (BtOn ? "On" : "Off"))
 		draw_tile Half + 8.0, Y, Half, "bluetooth", "Bluetooth", BtState, BtOn, "bluetooth"
+		if BtThere {
+			draw_arrow Half + 8.0, Y, Half, BtOn, "page bluetooth"
+		}
 		Y += (double)(TILE_HIGH + 8)
 		draw_tile 0.0, Y, Half, "quiet", "Quiet", Quiet ? "Notifications held" : "Notifications on", Quiet, "quiet"
 		str ScreenState = Screens.length == 0 ? "One" : (Screens.length == 1 ? Screens[0].split(" ")[0] : Screens.length.text + " screens")
@@ -250,6 +352,26 @@ object control : gui.window {
 		double DiskPart = DiskAll > 0 ? 1.0 - (double)DiskFree / (double)DiskAll : 0.0
 		draw_stat 28.0 + CellW, Y + 74.0, CellW, "Disk", gb(DiskFree) + " free", DiskPart, ACCENT, "of " + gb(DiskAll)
 		Y += 140.0
+		// the weather
+		if Weather.At > 0 {
+			look.card_at C, 0.0, Y, W, 68.0
+			look.icon C, Weather.Icon, 16.0, Y + 20.0, 28.0, WARM
+			C.set_font "Sans 12"
+			C.set_color SUBTEXT
+			double PlaceW = Weather.Place.length > 0 ? C.text_width(look.fitted(C, Weather.Place, 120.0)) : 0.0
+			if PlaceW > 0.0 {
+				C.write W - 16.0 - PlaceW, Y + 16.0, look.fitted(C, Weather.Place, 120.0)
+			}
+			C.set_font "Sans Bold 13"
+			C.set_color TEXT
+			C.write 58.0, Y + 15.0, look.fitted(C, Weather.Temperature + ", " + Weather.Says.lower, W - 58.0 - 24.0 - PlaceW)
+			C.set_font "Sans 12"
+			C.set_color SUBTEXT
+			str Then = "Feels " + Weather.Feels + " · rain " + Weather.Rain + " · wind " + Weather.Wind
+			C.write 58.0, Y + 36.0, look.fitted(C, Then, W - 74.0)
+			mark 0.0, Y, W, 68.0, "weather"
+			Y += 76.0
+		}
 		// printing
 		if Jobs.length > 0 {
 			look.card_at C, 0.0, Y, W, 44.0
@@ -329,6 +451,12 @@ object control : gui.window {
 	}
 
 	// a slider, its track 6 high: Level out of 100 (-1: not known)
+	// a tile's arrow, to its list: its own zone, over the tile's
+	void draw_arrow double X, double Y, double W, bool On, const str &Does {
+		look.icon C, "right", X + W - 28.0, Y + 25.0, 14.0, On ? ON_ACCENT : SUBTEXT
+		mark X + W - 44.0, Y, 44.0, (double)TILE_HIGH, Does
+	}
+
 	void draw_slider double Y, const str &Icon, const str &Name, int Level, const str &Detail, const str &Does {
 		double W = (double)CONTROL_WIDTH
 		look.icon C, Icon, 16.0, Y, 18.0, TEXT
@@ -416,7 +544,19 @@ object control : gui.window {
 		if !Does.starts_with("session ") {
 			Sure = ""
 		}
-		if Does == "wifi" && HasWifi {
+		if Page.length > 0 {
+			page_clicked Does
+			fit
+			C.redraw
+			return
+		}
+		if Does.starts_with "page " {
+			str Which = Does[5 to]
+			open_page Which
+		} else if Does == "weather" {
+			// (asked again now)
+			fetch_weather true
+		} else if Does == "wifi" && HasWifi {
 			shell.run_program {"nmcli", "radio", "wifi", WifiOn ? "off" : "on"}
 			WifiOn = !WifiOn
 		} else if Does == "bluetooth" && BtThere {
@@ -450,6 +590,433 @@ object control : gui.window {
 			session Name
 		}
 		fit
+		C.redraw
+	}
+
+	// ---- a tile's list
+
+	void open_page const str &Which {
+		Page = Which.copy
+		Asking = ""
+		Password = ""
+		Failed = ""
+		if Page == "wifi" {
+			if !WifiOn && HasWifi {
+				shell.run_program {"nmcli", "radio", "wifi", "on"}
+				WifiOn = true
+			}
+			read_page
+			rescan
+		} else {
+			if BtThere && !BtOn {
+				bluetooth.turn_on
+				BtOn = bluetooth.is_on
+			}
+			if BtOn {
+				Searching = bluetooth.start_search
+			}
+			read_page
+		}
+	}
+
+	void leave_page {
+		if Searching {
+			bluetooth.stop_search
+			Searching = false
+		}
+		Page = ""
+		Asking = ""
+		Password = ""
+		Failed = ""
+		read_all
+	}
+
+	void read_page {
+		RowName.clear
+		RowKey.clear
+		RowDetail.clear
+		RowOn.clear
+		RowLocked.clear
+		RowIcon.clear
+		if Page == "wifi" {
+			read_networks
+		} else if Page == "bluetooth" {
+			read_devices
+		}
+	}
+
+	void list_row const str &Name, const str &Key, const str &Detail, bool On, bool Locked, const str &Icon {
+		RowName.add Name.copy
+		RowKey.add Key.copy
+		RowDetail.add Detail.copy
+		RowOn.add On
+		RowLocked.add Locked
+		RowIcon.add Icon.copy
+	}
+
+	// nmcli's networks, as it last heard them: the one joined first, then
+	// the strongest; each name once
+	void read_networks {
+		if !HasWifi {
+			return
+		}
+		WifiName = networks.wifi_name
+		list str Known = control.saved_networks
+		list str Lines = shell.run("nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no 2>/dev/null || true").split "\n"
+		list str Names
+		list int Strength
+		list bool Using
+		list bool Locked
+		for Line in Lines {
+			list str F = control.nmcli_fields Line
+			if F.length < 4 || F[1].length == 0 {
+				continue
+			}
+			int Signal = F[2].is_int ? F[2].to_int : 0
+			bool In = F[0] == "*"
+			int Was = (int)Names.find(F[1])
+			if Was >= 0 {
+				if In {
+					Using[Was] = true
+				}
+				if Signal > Strength[Was] {
+					Strength[Was] = Signal
+				}
+				continue
+			}
+			Names.add F[1].copy
+			Strength.add Signal
+			Using.add In
+			Locked.add F[3].length > 0 && F[3] != "--"
+		}
+		// (in order: joined, then strongest)
+		list bool Taken
+		for i in Names.length {
+			Taken.add false
+		}
+		for i in Names.length {
+			int Best = -1
+			for k in Names.length {
+				if Taken[k] {
+					continue
+				}
+				bool Better = Best < 0 || (Using[k] && !Using[Best]) || (Using[k] == Using[Best] && Strength[k] > Strength[Best])
+				if Better {
+					Best = (int)k
+				}
+			}
+			Taken[Best] = true
+			str Name = Names[Best].copy
+			bool Saved = Known.contains(Name)
+			str Detail = Using[Best] ? "Connected" : (Saved ? "Saved" : (Locked[Best] ? "Secured" : "Open"))
+			Detail = Detail + " · " + Strength[Best].text + "%"
+			if BusyWith == Name && Busy {
+				Detail = "Connecting…"
+			}
+			list_row Name, Name, Detail, Using[Best], Locked[Best] && !Saved, "wifi"
+		}
+	}
+
+	// looked for again, beside it (it takes a few seconds)
+	void rescan {
+		if Scanning || Scan.is_running || !HasWifi {
+			return
+		}
+		Scanning = true
+		Scan.start "nmcli device wifi rescan >/dev/null 2>&1; sleep 3; echo done"
+	}
+
+	void scanned {
+		Scanning = false
+		if Page == "wifi" {
+			read_page
+			fit
+			C.redraw
+		}
+	}
+
+	// BlueZ's devices: connected, then paired, then those found (with a name)
+	void read_devices {
+		if !BtThere || !BtOn {
+			return
+		}
+		list bluetooth.device All = bluetooth.devices
+		for Pass in 3 {
+			for D in All {
+				int Which = D.connected ? 0 : (D.paired ? 1 : 2)
+				if Which != (int)Pass {
+					continue
+				}
+				str Name = D.name.copy
+				if Name.length == 0 || Name.replace("-", ":") == D.address {
+					continue
+				}
+				str Detail = D.connected ? "Connected" : (D.paired ? "Paired" : "Not paired")
+				int Charge = D.battery
+				if D.connected && Charge >= 0 {
+					Detail = Detail + " · " + Charge.text + "%"
+				}
+				str Address = D.address.copy
+				if BusyWith == Address && Busy {
+					Detail = D.connected ? "Disconnecting…" : (D.paired ? "Connecting…" : "Pairing…")
+				}
+				str Kind = D.kind
+				str Icon = Kind.starts_with("audio") ? "volume" : (Kind == "input-keyboard" ? "keyboard" : "bluetooth")
+				list_row Name, Address, Detail, D.connected, !D.paired, Icon
+			}
+		}
+	}
+
+	double page_tall {
+		long Rows = RowName.length > MOST_ROWS ? MOST_ROWS : RowName.length
+		double H = 48.0 + 8.0 + 16.0 + (double)(Rows * ROW_HIGH)
+		if Rows == 0 {
+			H += 40.0
+		}
+		if Asking.length > 0 {
+			H += 96.0
+		}
+		if Failed.length > 0 {
+			H += 28.0
+		}
+		return H
+	}
+
+	void draw_page {
+		double W = (double)CONTROL_WIDTH
+		bool Wifi = Page == "wifi"
+		bool On = Wifi ? WifiOn : BtOn
+		// the heading: back, its name, its switch
+		look.card_at C, 0.0, 0.0, W, 48.0
+		look.icon C, "left", 12.0, 14.0, 20.0, TEXT
+		C.set_font "Sans Bold 14"
+		C.set_color TEXT
+		C.write 40.0, 14.0, Wifi ? "Wi-Fi" : "Bluetooth"
+		if !Wifi && Searching {
+			C.set_font "Sans 12"
+			C.set_color SUBTEXT
+			C.write 40.0 + 90.0, 16.0, "Looking for devices…"
+		} else if Wifi && Scanning {
+			C.set_font "Sans 12"
+			C.set_color SUBTEXT
+			C.write 40.0 + 60.0, 16.0, "Looking…"
+		}
+		mark 0.0, 0.0, W - 64.0, 48.0, "back"
+		look.switch C, W - 52.0, 14.0, On
+		mark W - 64.0, 0.0, 64.0, 48.0, "switch"
+		// the list
+		double Y = 56.0
+		double ListH = page_tall - 56.0
+		look.card_at C, 0.0, Y, W, ListH
+		Y += 8.0
+		long Rows = RowName.length > MOST_ROWS ? MOST_ROWS : RowName.length
+		if Rows == 0 {
+			C.set_font "Sans 13"
+			C.set_color SUBTEXT
+			str None = !On ? (Wifi ? "Wi-Fi is off" : "Bluetooth is off") : (Wifi ? "No networks found yet" : "No devices yet: put one in pairing mode")
+			C.write 16.0, Y + 12.0, None
+			Y += 40.0
+		}
+		for i in Rows {
+			bool Here = RowOn[i]
+			if Here {
+				C.set_color BORDER
+				C.fill_round_rectangle 8.0, Y + 2.0, W - 16.0, (double)ROW_HIGH - 4.0, CONTROL_RADIUS
+			}
+			look.icon C, RowIcon[i], 18.0, Y + 14.0, 20.0, Here ? ACCENT : TEXT
+			C.set_font Here ? "Sans Bold 13" : "Sans 13"
+			C.set_color TEXT
+			C.write 50.0, Y + 6.0, look.fitted(C, RowName[i], W - 50.0 - 40.0)
+			C.set_font "Sans 12"
+			C.set_color SUBTEXT
+			C.write 50.0, Y + 25.0, look.fitted(C, RowDetail[i], W - 50.0 - 40.0)
+			if RowLocked[i] && Wifi {
+				look.icon C, "lock", W - 36.0, Y + 16.0, 16.0, SUBTEXT
+			}
+			mark 8.0, Y, W - 16.0, (double)ROW_HIGH, "row " + i.text
+			Y += (double)ROW_HIGH
+		}
+		// a password, being typed
+		if Asking.length > 0 {
+			Y += 8.0
+			C.set_font "Sans 12"
+			C.set_color SUBTEXT
+			C.write 16.0, Y, look.fitted(C, "The password for " + Asking, W - 32.0)
+			C.set_color FIELD
+			C.fill_round_rectangle 16.0, Y + 22.0, W - 32.0 - 96.0, 36.0, CONTROL_RADIUS
+			C.set_color ACCENT
+			C.set_line_width 1.0
+			C.round_rectangle 16.5, Y + 22.5, W - 33.0 - 96.0, 35.0, CONTROL_RADIUS
+			C.set_font "Sans 14"
+			C.set_color TEXT
+			str Dots = ""
+			for k in Password.length {
+				if !look.inside_a_letter(Password, k) {
+					Dots = Dots + "•"
+				}
+			}
+			C.write 28.0, Y + 31.0, look.fitted(C, Dots + "|", W - 32.0 - 96.0 - 24.0)
+			C.set_font "Sans Bold 13"
+			look.button C, W - 16.0 - 88.0, Y + 24.0, 88.0, "Join", ACCENT, ON_ACCENT
+			mark W - 16.0 - 88.0, Y + 22.0, 88.0, 36.0, "join"
+			Y += 88.0
+		}
+		if Failed.length > 0 {
+			C.set_font "Sans 12"
+			C.set_color DANGER
+			C.write 16.0, Y + 4.0, look.fitted(C, Failed, W - 32.0)
+		}
+	}
+
+	void page_clicked const str &Does {
+		if Does == "back" {
+			leave_page
+		} else if Does == "switch" {
+			if Page == "wifi" {
+				shell.run_program {"nmcli", "radio", "wifi", WifiOn ? "off" : "on"}
+				WifiOn = !WifiOn
+				Asking = ""
+				if WifiOn {
+					rescan
+				}
+			} else {
+				if BtOn {
+					if Searching {
+						bluetooth.stop_search
+						Searching = false
+					}
+					bluetooth.turn_off
+				} else {
+					bluetooth.turn_on
+				}
+				BtOn = bluetooth.is_on
+				if BtOn && !Searching {
+					Searching = bluetooth.start_search
+				}
+			}
+			read_page
+		} else if Does == "join" {
+			join
+		} else if Does.starts_with "row " {
+			int I = Does[4 to].to_int
+			if I >= 0 && I < (int)RowName.length {
+				chosen I
+			}
+		}
+	}
+
+	// a row clicked: a network joined (its password asked, if it wants
+	// one); a device connected, disconnected, or paired with
+	void chosen int I {
+		if Busy {
+			return
+		}
+		Failed = ""
+		str Key = RowKey[I].copy
+		if Page == "wifi" {
+			if RowOn[I] {
+				return
+			}
+			if RowLocked[I] {
+				Asking = Key.copy
+				Password = ""
+				return
+			}
+			Asking = ""
+			bool Saved = RowDetail[I].starts_with "Saved"
+			str Command = Saved ? "nmcli connection up id " + control.quoted(Key) : "nmcli device wifi connect " + control.quoted(Key)
+			start Key, Command
+			return
+		}
+		str What = RowOn[I] ? "disconnect" : "connect"
+		if shell.has "CABBAR" {
+			start Key, "\"$CABBAR\" bluetooth " + What + " " + control.quoted(Key)
+			return
+		}
+		// (not cabbar running, as in its tests: done here, waited for)
+		Failed = control.bluetooth_do What, Key
+		read_page
+	}
+
+	void join {
+		if Asking.length == 0 || Password.length == 0 || Busy {
+			return
+		}
+		str Network = Asking.copy
+		str Command = "nmcli device wifi connect " + control.quoted(Network) + " password " + control.quoted(Password)
+		Asking = ""
+		Password = ""
+		start Network, Command
+	}
+
+	void start const str &With, const str &Command {
+		if Doing.is_running {
+			return
+		}
+		Busy = true
+		BusyWith = With.copy
+		Said.clear
+		Doing.start Command + " 2>&1; echo \"status $?\""
+		read_page
+	}
+
+	// what joining or connecting says; its last line, its status
+	void did {
+		str Line = Doing.line
+		if !Line.starts_with("status ") {
+			Said.add Line.copy
+			return
+		}
+		Busy = false
+		if Line != "status 0" {
+			str Why = Said.length > 0 ? Said[Said.length - 1].copy : "It didn't work"
+			if Why.starts_with "Error: " {
+				Why = Why[7 to]
+			}
+			Failed = Why.copy
+			// (a network that wouldn't take its password: asked for it again)
+			if Page == "wifi" && (Why.contains("ecret") || Why.contains("assword")) {
+				Failed = "The password wasn't right"
+				Asking = BusyWith.copy
+			}
+		}
+		BusyWith = ""
+		read_page
+		fit
+		C.redraw
+	}
+
+	// keys: Escape goes back (or stops a password); Enter joins
+	void keyed {
+		str K = key
+		if K == "escape" {
+			if Asking.length > 0 {
+				Asking = ""
+				Password = ""
+			} else if Page.length > 0 {
+				leave_page
+			}
+		} else if K == "enter" {
+			join
+		} else if K.length == 1 && Asking.length > 0 {
+			// (a key that types, said as a key: as a test's script says them)
+			Password = Password + K
+		} else if K == "backspace" && Password.length > 0 {
+			long Cut = Password.length - 1
+			while Cut > 0 && look.inside_a_letter(Password, Cut) {
+				Cut--
+			}
+			Password = Cut > 0 ? Password[0 to Cut - 1] : ""
+		}
+		fit
+		C.redraw
+	}
+
+	void typed {
+		if Asking.length == 0 {
+			return
+		}
+		Password = Password + typed_text
 		C.redraw
 	}
 
@@ -514,4 +1081,72 @@ object control : gui.window {
 			cabpatch.spawn "systemctl poweroff"
 		}
 	}
+}
+
+// a text quoted for the shell: 'it''s' as sh reads it
+str control.quoted const str &Text {
+	return "'" + Text.replace("'", "'\\''") + "'"
+}
+
+// a line of nmcli -t, in its fields (":" between them; "\:" inside one)
+list str control.nmcli_fields const str &Line {
+	list str Fields
+	str Field = ""
+	long i = 0
+	while i < Line.length {
+		char Ch = Line[i]
+		if Ch == '\\' && i + 1 < Line.length {
+			Field = Field + Line[i + 1 to i + 1]
+			i += 2
+			continue
+		}
+		if Ch == ':' {
+			Fields.add Field.copy
+			Field = ""
+		} else {
+			Field = Field + Line[i to i]
+		}
+		i++
+	}
+	Fields.add Field.copy
+	return Fields
+}
+
+// `cabbar bluetooth connect|disconnect|forget ADDRESS`: done, waited for
+// (pairing first, to connect a device not paired); "" if it worked, else why
+str control.bluetooth_do const str &What, const str &Address {
+	bluetooth.device D = bluetooth.device_named Address
+	if !D.found {
+		return "That device isn't here now"
+	}
+	bool Worked = true
+	if What == "connect" {
+		if !D.paired {
+			Worked = D.pair
+		}
+		if Worked {
+			Worked = D.connect
+		}
+	} else if What == "disconnect" {
+		Worked = D.disconnect
+	} else if What == "forget" {
+		Worked = D.forget
+	}
+	if Worked {
+		return ""
+	}
+	str Why = bluetooth.error
+	return Why.length > 0 ? Why : "It didn't work"
+}
+
+// the networks NetworkManager has saved (it joins those with no password asked)
+list str control.saved_networks {
+	list str Saved
+	for Line in shell.run("nmcli -t -f NAME,TYPE connection show 2>/dev/null || true").split "\n" {
+		list str F = control.nmcli_fields Line
+		if F.length >= 2 && F[1] == "802-11-wireless" {
+			Saved.add F[0].copy
+		}
+	}
+	return Saved
 }

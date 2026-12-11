@@ -1,0 +1,164 @@
+// weather.cby -- the control centre's weather card: what it's like
+// outside now, from wttr.in (no key, no account), where this computer is
+// (as wttr.in finds it), or a place you name.
+//
+// `cabbar weather` asks for it (curl), and keeps what it says in one line
+// in ~/.cache/cabbar/weather; the control centre reads that line, and
+// starts `cabbar weather` again, beside it, when it's half an hour old, so
+// it's never waited for.
+//
+// To name the place, or have it in Fahrenheit and mph, write them in
+// ~/.config/cabbar/weather:
+//
+//	Sydney
+//	fahrenheit
+//
+// (the place on the first line: a town, "Sydney, Australia", a postcode,
+// an airport's code; an empty first line is where wttr.in finds you)
+
+use files
+use directories
+use shell
+use json
+use time
+use networks
+
+const long WEATHER_KEPT = 1800   // seconds it's kept before it's asked again
+
+// what's known: one line of the cache, in its parts
+struct weather_now {
+	long At                  // when it was asked, in seconds since 1970 (0: never)
+	str Icon                 // look.cby's: "sun", "partly", "cloud", "fog", "rain", "snow", "storm"
+	str Temperature          // "24°"
+	str Says                 // "Partly cloudy"
+	str Feels                // "25°"
+	str Rain                 // "10%"
+	str Wind                 // "14 km/h"
+	str Place                // "Sydney"
+}
+
+str weather.cache_file {
+	str Cache = shell.has("XDG_CACHE_HOME") ? shell.get("XDG_CACHE_HOME") : directories.home + "/.cache"
+	return Cache + "/cabbar/weather"
+}
+
+str weather.settings_file {
+	str Config = shell.has("XDG_CONFIG_HOME") ? shell.get("XDG_CONFIG_HOME") : directories.home + "/.config"
+	return Config + "/cabbar/weather"
+}
+
+long weather.now_seconds {
+	return (long)time.now / 1000000000
+}
+
+// what's kept (At 0: nothing yet)
+weather_now weather.kept {
+	weather_now W
+	str File = weather.cache_file
+	if !files.exists(File) {
+		return W
+	}
+	list str Parts = files.read(File).trim.split "\t"
+	if Parts.length < 8 || !Parts[0].is_long {
+		return W
+	}
+	W.At = Parts[0].to_long
+	W.Icon = Parts[1].copy
+	W.Temperature = Parts[2].copy
+	W.Says = Parts[3].copy
+	W.Feels = Parts[4].copy
+	W.Rain = Parts[5].copy
+	W.Wind = Parts[6].copy
+	W.Place = Parts[7].copy
+	return W
+}
+
+// whether it's time to ask again
+bool weather.stale const weather_now &W {
+	return weather.now_seconds - W.At >= WEATHER_KEPT
+}
+
+// wttr.in's weather codes, as one of look.cby's icons
+str weather.icon_for long Code {
+	if Code == 113 {
+		return "sun"
+	} else if Code == 116 {
+		return "partly"
+	} else if Code == 119 || Code == 122 {
+		return "cloud"
+	} else if Code == 143 || Code == 248 || Code == 260 {
+		return "fog"
+	} else if Code == 200 || Code >= 386 {
+		return "storm"
+	}
+	list long Snow = {179, 182, 185, 227, 230, 317, 320, 323, 326, 329, 332, 335, 338, 350, 362, 365, 368, 371, 374, 377}
+	if Snow.contains(Code) {
+		return "snow"
+	}
+	return "rain"
+}
+
+// `cabbar weather`: asked of wttr.in, kept, and printed (as it's kept);
+// 1 if it couldn't be had
+int weather.fetch {
+	str Place = ""
+	bool Imperial = false
+	str Settings = weather.settings_file
+	if files.exists Settings {
+		list str Lines = files.lines Settings
+		if Lines.length > 0 {
+			Place = Lines[0].trim
+		}
+		if Lines.length > 1 {
+			str Units = Lines[1].trim.lower
+			Imperial = Units.starts_with("f") || Units == "imperial" || Units == "mph"
+		}
+	}
+	str Url = "https://wttr.in/" + networks.url_encode(Place) + "?format=j1"
+	str Said = shell.run("curl -fsS --max-time 20 '" + Url + "' 2>/dev/null || true")
+	if !Said.trim.starts_with("{") {
+		stderr println "cabbar weather: wttr.in didn't answer"
+		return 1
+	}
+	json All = json.read Said
+	json Now = All["current_condition"][0]
+	if Now.is_missing {
+		stderr println "cabbar weather: wttr.in doesn't know the place"
+		return 1
+	}
+	str T = Imperial ? Now["temp_F"].str_or("?") : Now["temp_C"].str_or("?")
+	str F = Imperial ? Now["FeelsLikeF"].str_or("?") : Now["FeelsLikeC"].str_or("?")
+	str Wind = Imperial ? Now["windspeedMiles"].str_or("0") + " mph" : Now["windspeedKmph"].str_or("0") + " km/h"
+	str Says = Now["weatherDesc"][0]["value"].str_or("").trim
+	str CodeText = Now["weatherCode"].str_or("113")
+	long Code = CodeText.is_long ? CodeText.to_long : 113
+	// the chance of rain: the most in today's hours from now on
+	long Rain = 0
+	long Hour = weather.local_hour
+	for H in All["weather"][0]["hourly"] {
+		str When = H["time"].str_or("0")
+		str Chance = H["chanceofrain"].str_or("0")
+		long At = When.is_long ? When.to_long / 100 : 0
+		long C = Chance.is_long ? Chance.to_long : 0
+		if At + 3 > Hour && C > Rain {
+			Rain = C
+		}
+	}
+	str Where = Place.length > 0 ? Place.copy : All["nearest_area"][0]["areaName"][0]["value"].str_or("")
+	str Clean = Says.replace("\t", " ")
+	str Line = weather.now_seconds.text + "\t" + weather.icon_for(Code) + "\t" + T + "°\t" + Clean + "\t" + F + "°\t" + Rain.text + "%\t" + Wind + "\t" + Where.replace("\t", " ")
+	str File = weather.cache_file
+	str Folder = File[0 to File.length - 9]
+	if !directories.exists(Folder) {
+		directories.make Folder
+	}
+	files.write File + ".new", Line + "\n"
+	files.rename File + ".new", File
+	println Line
+	return 0
+}
+
+long weather.local_hour {
+	str H = shell.run("date +%H").trim
+	return H.is_long ? H.to_long : 0
+}
