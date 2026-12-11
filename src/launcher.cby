@@ -7,8 +7,9 @@
 // those for this desktop that can start are shown: not another desktop's
 // (OnlyShowIn=GNOME; NotShowIn), not one whose program isn't installed
 // (TryExec, or its Exec), not a hidden one. Their icons are the icon
-// theme's (icons.cby), SVG or PNG. Before anything is typed it shows the ones
-// started most; typing finds them by name or command. Up and Down choose,
+// theme's (icons.cby), SVG or PNG. Before anything is typed it shows those
+// started from it before, most first (none, the first time: only its
+// search); typing finds them by name or command. Up and Down choose,
 // Enter starts one (through Cabpatch, so it opens there), Escape closes.
 // What's started is kept, a line each, in cabbar's own folder, so the most
 // used come first.
@@ -304,8 +305,12 @@ object launcher : gui.window {
 			if Found.length >= MOST_SHOWN {
 				break
 			}
+			// (nothing typed: those started before, most first; none, the
+			// first time)
 			if Look.length == 0 {
-				Found.add P.copy
+				if P.Uses > 0 {
+					Found.add P.copy
+				}
 			} else if P.Name.lower.contains(Look) || P.Command.lower.contains(Look) {
 				Found.add P.copy
 			}
@@ -357,7 +362,8 @@ object launcher : gui.window {
 	}
 
 	void draw {
-		C.fill_with "#0b0b12d9"
+		// (no veil over the screen: the cards on what's there)
+		C.fill_with "transparent"
 		double X = left
 		double Y = top
 		// the search card
@@ -426,10 +432,16 @@ object launcher : gui.window {
 			C.set_color SUBTEXT
 			C.set_font "Sans 13"
 			look.write_centered C, X + 190.0, At + 18.0, "No programs found"
+			At += 60.0
 		}
+		// the keys, on a card of their own under the rest (there's no veil
+		// behind them, so they'd be lost on what's there)
 		C.set_font "Sans 12"
+		str Keys = Found.length > 0 ? "Up, Down  choose     Enter  start     Esc  close" : "Type to search     Esc  close"
+		double KeysW = C.text_width(Keys) + 28.0
+		look.card_at C, X + 190.0 - KeysW / 2.0, At, KeysW, 30.0
 		C.set_color SUBTEXT
-		look.write_centered C, X + 190.0, Y + 500.0, "Up, Down  choose     Enter  start     Esc  close"
+		look.write_centered C, X + 190.0, At + 7.0, Keys
 	}
 
 	void start int I {
