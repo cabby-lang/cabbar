@@ -95,7 +95,7 @@ for N in 1 2 3; do
 done
 out=$(panel launcher "")
 echo "$out" | grep -q "^found: *$" || fail "the launcher, the first time: nothing shown till something's typed: $out"
-out=$(panel launcher "key p; key r; key a; wait 50;")
+out=$(panel launcher "pause 400; key p; key r; key a; wait 50;")
 echo "$out" | grep -q "^found: .*Practice 1, Practice 2, Practice 3" || fail "the launcher, typed: what's found: $out"
 mkdir -p "$HOME/.local/share/cabbar"
 printf 'sleep 3\nsleep 2\nsleep 3\n' >"$HOME/.local/share/cabbar/launched"
