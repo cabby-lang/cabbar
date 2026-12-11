@@ -55,9 +55,10 @@ a click anywhere away from them (or on their button again).
 
 **The launcher** (`cabbar launcher`, or the bar's button; the bar keeps
 it ready, and `cabbar launcher` asks the bar running to show it, so it
-comes at once): the programs
-started most come first; type to find one by its name or command, Up and
-Down to choose, Enter to start it, Escape to close. It lists the programs
+comes at once): its search, over your windows (no veil); before
+anything's typed, the programs you've started from it, most first (none
+the first time: just the search); type to find one by its name or
+command, Up and Down to choose, Enter to start it, Escape to close. It lists the programs
 with a .desktop file (yours in ~/.local/share/applications first, then
 the system's and Flatpak's), but not those for another desktop
 (`OnlyShowIn=GNOME`), those whose program isn't installed, or hidden

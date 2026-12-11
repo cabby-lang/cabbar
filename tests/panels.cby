@@ -1,12 +1,13 @@
 // Each of cabbar's panels on its own, with things to show, for a test
 // script to click and take pictures of (tests/run.sh, with no screen):
 //
-//	cabby tests/panels.cby popups|notifications|control|keys [ICON]
+//	cabby tests/panels.cby popups|notifications|control|keys|launcher [ICON]
 
 use local ../src/look
 use local ../src/notices
 use local ../src/control
 use local ../src/keyhelp
+use local ../src/launcher
 
 list notice samples const str &Icon {
 	list notice Out
@@ -57,6 +58,15 @@ int main int Argc, str Argv[] {
 		T.Serving = true
 		T.run
 		println "asked:", T.Asked
+	} else if Which == "launcher" {
+		launcher L
+		L.fresh
+		L.run
+		list str Names
+		for P in L.Found {
+			Names.add P.Name.copy
+		}
+		println "found:", Names.join(", ")
 	} else if Which == "keys" {
 		keyhelp K
 		// Cabpatch's own keys, as `cabpatch msg keys` says them
