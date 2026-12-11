@@ -24,7 +24,11 @@ XDG_RUNTIME_DIR=$(mktemp -d)
 chmod 700 "$XDG_RUNTIME_DIR"
 export XDG_RUNTIME_DIR XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1
-export LANG=C.UTF-8 LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEO_DRIVER=wayland CABPATCH_LOG=-
+export LANG=C.UTF-8 SDL_VIDEO_DRIVER=wayland CABPATCH_LOG=-
+# (a home of its own: nothing of this computer's, its icon theme or what's
+# been started from the launcher, in what's checked)
+export HOME=$XDG_RUNTIME_DIR/home
+mkdir -p "$HOME"
 unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
 LOG=$XDG_RUNTIME_DIR/log
 PID=
@@ -103,7 +107,11 @@ BAR="$CABBAR"
 if command -v gdb >/dev/null; then
 	BAR="gdb -q -batch -iex 'set debuginfod enabled off' -ex run -ex bt -ex 'info threads' --args $CABBAR"
 fi
-cabpatch -c "$XDG_RUNTIME_DIR/settings.cby" -s "$BAR" >"$LOG" 2>&1 &
+# (Mesa's software OpenGL for the bar, in Cabpatch: only here, as the
+# pictures drawn by a script, with no screen, take a computer's own GPU,
+# and Mesa won't be made to draw in software there: on a computer with one,
+# they crashed)
+LIBGL_ALWAYS_SOFTWARE=1 cabpatch -c "$XDG_RUNTIME_DIR/settings.cby" -s "$BAR" >"$LOG" 2>&1 &
 PID=$!
 export WAYLAND_DISPLAY=wayland-0
 
