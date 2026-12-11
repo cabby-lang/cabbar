@@ -144,7 +144,7 @@ object control : gui.window {
 
 	void read_weather {
 		Weather = weather.kept
-		if weather.stale(Weather) {
+		if weather.stale Weather {
 			fetch_weather false
 		}
 	}
@@ -707,7 +707,7 @@ object control : gui.window {
 			}
 			Taken[Best] = true
 			str Name = Names[Best].copy
-			bool Saved = Known.contains(Name)
+			bool Saved = Known.contains Name
 			str Detail = Using[Best] ? "Connected" : (Saved ? "Saved" : (Locked[Best] ? "Secured" : "Open"))
 			Detail = Detail + " · " + Strength[Best].text + "%"
 			if BusyWith == Name && Busy {

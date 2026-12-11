@@ -92,7 +92,7 @@ str weather.icon_for long Code {
 		return "storm"
 	}
 	list long Snow = {179, 182, 185, 227, 230, 317, 320, 323, 326, 329, 332, 335, 338, 350, 362, 365, 368, 371, 374, 377}
-	if Snow.contains(Code) {
+	if Snow.contains Code {
 		return "snow"
 	}
 	return "rain"
@@ -115,7 +115,7 @@ int weather.fetch {
 		}
 	}
 	str Url = "https://wttr.in/" + networks.url_encode(Place) + "?format=j1"
-	str Said = shell.run("curl -fsS --max-time 20 '" + Url + "' 2>/dev/null || true")
+	str Said = shell.run "curl -fsS --max-time 20 '" + Url + "' 2>/dev/null || true"
 	if !Said.trim.starts_with("{") {
 		stderr println "cabbar weather: wttr.in didn't answer"
 		return 1
@@ -130,14 +130,14 @@ int weather.fetch {
 	str F = Imperial ? Now["FeelsLikeF"].str_or("?") : Now["FeelsLikeC"].str_or("?")
 	str Wind = Imperial ? Now["windspeedMiles"].str_or("0") + " mph" : Now["windspeedKmph"].str_or("0") + " km/h"
 	str Says = Now["weatherDesc"][0]["value"].str_or("").trim
-	str CodeText = Now["weatherCode"].str_or("113")
+	str CodeText = Now["weatherCode"].str_or "113"
 	long Code = CodeText.is_long ? CodeText.to_long : 113
 	// the chance of rain: the most in today's hours from now on
 	long Rain = 0
 	long Hour = weather.local_hour
 	for H in All["weather"][0]["hourly"] {
-		str When = H["time"].str_or("0")
-		str Chance = H["chanceofrain"].str_or("0")
+		str When = H["time"].str_or "0"
+		str Chance = H["chanceofrain"].str_or "0"
 		long At = When.is_long ? When.to_long / 100 : 0
 		long C = Chance.is_long ? Chance.to_long : 0
 		if At + 3 > Hour && C > Rain {
@@ -145,7 +145,7 @@ int weather.fetch {
 		}
 	}
 	str Where = Place.length > 0 ? Place.copy : All["nearest_area"][0]["areaName"][0]["value"].str_or("")
-	str Clean = Says.replace("\t", " ")
+	str Clean = Says.replace "\t", " "
 	str Line = weather.now_seconds.text + "\t" + weather.icon_for(Code) + "\t" + T + "°\t" + Clean + "\t" + F + "°\t" + Rain.text + "%\t" + Wind + "\t" + Where.replace("\t", " ")
 	str File = weather.cache_file
 	str Folder = File[0 to File.length - 9]

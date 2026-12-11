@@ -448,7 +448,7 @@ object tray : gui.window {
 		look.card_edged C, 0.0, Y, W, H, Edge
 		mark 0.0, Y, W, H, "toggle " + Items[I].Id.text
 		str IconName = Items[I].Icon.copy
-		bool Own = Icons.draw(C, IconName, 14.0, Y + 13.0, Items[I].Read ? SUBTEXT : ACCENT)
+		bool Own = Icons.draw C, IconName, 14.0, Y + 13.0, Items[I].Read ? SUBTEXT : ACCENT
 		if Own && !Items[I].Read {
 			// (unread, with an icon of its own: a dot by it)
 			C.set_color ACCENT
