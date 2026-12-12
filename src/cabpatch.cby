@@ -88,6 +88,16 @@ static void set const str &Command {
 // keys, as "Super+Shift+Return" (Super, Shift, Ctrl, Alt, and a key's
 // name: a letter, Return, space, F1...), and a command; bound again, a key
 // does the new thing
+// whether accessibility's on (a screen reader's told of keys): asked of
+// Cabpatch now, as it may have been turned on since this program started
+bool cabpatch.accessible {
+	if shell.has "CABPATCH_ACCESSIBILITY" {
+		return true
+	}
+	bool OnCabpatch = shell.has("XDG_CURRENT_DESKTOP") && shell.get("XDG_CURRENT_DESKTOP") == "cabpatch"
+	return OnCabpatch && cabpatch.run("accessibility?").starts_with("on")
+}
+
 void cabpatch.bind const str &Keys, const str &Command {
 	set "bind " + Keys + " " + Command
 }

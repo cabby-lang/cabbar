@@ -12,6 +12,7 @@ use directories
 use images
 use shell
 use json
+use local cabpatch
 use local look
 use local icons
 
@@ -319,6 +320,16 @@ object tray : gui.window {
 	int Scroll               // pixels scrolled down
 	str Asked                // for the bar: "quiet", "clear", "dismiss 12", "toggle 12", "action 12 KEY", "close"
 	int Lit = -1             // the part with the keys (Tab, the arrows): its number, as its zone's
+	bool Reader                // accessibility on, as it was opened: it takes the keys
+
+	// about to be shown: with accessibility on (asked of Cabpatch now: it
+	// may have been turned on since cabbar started), it takes the keys,
+	// for a screen reader's user; otherwise only when it's clicked
+	void ready_keys {
+		Reader = cabpatch.accessible
+		set_keyboard Reader ? "always" : "on_click"
+	}
+
 	bool WasShowing
 	list str Zones           // what each zone does, as Asked says it
 	list double ZoneX
@@ -334,7 +345,7 @@ object tray : gui.window {
 		set_room -1
 		// (with accessibility on, the keys from when it opens: Tab and the
 		// arrows move through it, Enter presses, Escape closes it)
-		set_keyboard shell.has("CABPATCH_ACCESSIBILITY") ? "always" : "on_click"
+		set_keyboard "on_click"
 		set_size TRAY_WIDTH, 120
 		set_background "transparent"
 		C = add_canvas 0, 0
@@ -353,7 +364,7 @@ object tray : gui.window {
 		}
 		WasShowing = showing
 		Lit = -1
-		if showing && shell.has("CABPATCH_ACCESSIBILITY") {
+		if showing && Reader {
 			move_lit 1
 			C.redraw
 		}
