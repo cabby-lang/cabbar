@@ -111,7 +111,7 @@ object control : gui.window {
 		set_room -1
 		// (with accessibility on, the keys from when it opens, for a screen
 		// reader's user: Tab and the arrows move through it)
-		set_keyboard "on_click"
+		ready_keys
 		set_size CONTROL_WIDTH, 600
 		set_background "transparent"
 		C = add_canvas 0, 0

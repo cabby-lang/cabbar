@@ -345,7 +345,7 @@ object tray : gui.window {
 		set_room -1
 		// (with accessibility on, the keys from when it opens: Tab and the
 		// arrows move through it, Enter presses, Escape closes it)
-		set_keyboard "on_click"
+		ready_keys
 		set_size TRAY_WIDTH, 120
 		set_background "transparent"
 		C = add_canvas 0, 0
