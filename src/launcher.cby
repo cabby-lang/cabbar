@@ -373,6 +373,9 @@ object launcher : gui.window {
 		C.set_line_width 1.0
 		C.round_rectangle X + 0.5, Y + 0.5, 379, 51, CARD_RADIUS
 		look.icon C, "search", X + 16.0, Y + 17.0, 18.0, SUBTEXT
+		// (for a screen reader: the search, and each program found)
+		int Search = C.part "entry", "Search programs", X, Y, 380.0, 52.0
+		C.part_detail Search, Typed.length > 0 ? Typed : "nothing typed"
 		C.set_font "Sans 15"
 		if Typed.length == 0 {
 			C.set_color SUBTEXT
@@ -386,6 +389,9 @@ object launcher : gui.window {
 		double At = Y + 60.0
 		for i in Found.length {
 			bool Is = (int)i == Chosen
+			int Card = C.part "item", Found[i].Name, X, At, 380.0, 52.0
+			C.part_detail Card, Found[i].What
+			C.part_selected Card, Is
 			C.set_color CARD
 			C.fill_round_rectangle X, At, 380, 52, CARD_RADIUS
 			C.set_color Is ? ACCENT : BORDER
@@ -432,8 +438,11 @@ object launcher : gui.window {
 			C.set_color SUBTEXT
 			C.set_font "Sans 13"
 			look.write_centered C, X + 190.0, At + 18.0, "No programs found"
+			C.part "text", "No programs found", X, At, 380.0, 52.0
 			At += 60.0
 		}
+		// (the keys with the chosen program; with none, the search)
+		C.focus_part Found.length > 0 && Chosen >= 0 && Chosen < (int)Found.length ? Chosen + 1 : 0
 		// the keys, on a card of their own under the rest (there's no veil
 		// behind them, so they'd be lost on what's there)
 		C.set_font "Sans 12"

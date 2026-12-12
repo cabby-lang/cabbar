@@ -299,6 +299,11 @@ object bar : gui.window {
 			Quiet = Control.Quiet
 			changed_notices
 		}
+		if Control.Asked == "close" {
+			// (Escape in it: closed, as a click away would)
+			Control.Asked = ""
+			close_panels
+		}
 		// popups whose time is up
 		long Ms = notices.now_ms
 		bool Gone = false
@@ -568,6 +573,11 @@ object bar : gui.window {
 
 	void tray_asked const str &What {
 		list str W = What.split " "
+		if W[0] == "close" {
+			// (Escape in it: closed, as a click away would)
+			close_panels
+			return
+		}
 		if W[0] == "quiet" {
 			Quiet = !Quiet
 		} else if W[0] == "clear" {
@@ -745,6 +755,12 @@ object bar : gui.window {
 	void icon_button double X, const str &Icon, int Kind {
 		look.icon C, Icon, X + 7.0, 15.0, 18.0, TEXT
 		zone_at X, 32.0, Kind, 0
+		// (for a screen reader: what it is)
+		str Name = Kind == OVERVIEW ? "Overview" : (Kind == LAUNCHER ? "Programs" : (Kind == KEYBOARD ? "On-screen keyboard" : "Notifications"))
+		int Part = C.part "button", Name, X, 10.0, 32.0, 28.0
+		if Kind == BELL && Unread > 0 {
+			C.part_detail Part, Unread.text + " new"
+		}
 	}
 
 	void draw {
@@ -791,6 +807,11 @@ object bar : gui.window {
 			}
 			look.write_centered C, X + 14.0, 16.0, Numbers[i]
 			zone_at X, 28.0, WORKSPACE, Numbers[i].to_int
+			int Tab = C.part "tab", "Workspace " + Numbers[i], X, 10.0, 28.0, 28.0
+			C.part_selected Tab, States[i] == "focused"
+			if States[i] == "shown" {
+				C.part_detail Tab, "shown on another screen"
+			}
 			X += 32.0
 		}
 
@@ -812,6 +833,8 @@ object bar : gui.window {
 		C.set_color SUBTEXT
 		C.write ClockX + 16.0 + TimeWidth + 8.0, 16.0, Day
 		zone_at ClockX, ClockWidth, CLOCK, 0
+		int Clock = C.part "button", Minute, ClockX, Top, ClockWidth, High
+		C.part_detail Clock, Now.format("dddd d mmmm") + ": the calendar"
 
 		// right: the launcher, the keyboard, notifications, and the control centre
 		C.set_font "Sans 13"
@@ -839,6 +862,12 @@ object bar : gui.window {
 			C.write Sx + 78.0, 16.0, Battery
 		}
 		zone_at Sx, StatusWidth, CONTROL, 0
+		str Status = (OnWifi ? "Wi-Fi" : "No Wi-Fi") + ", sound " + (Muted ? "muted" : "on")
+		if Battery.length > 0 {
+			Status = Status + ", battery " + Battery + (Charging ? " charging" : "")
+		}
+		int Centre = C.part "button", "Control centre", Sx, 10.0, StatusWidth, 28.0
+		C.part_detail Centre, Status
 	}
 
 	void clicked {

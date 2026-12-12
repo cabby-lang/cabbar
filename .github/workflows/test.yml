@@ -6,12 +6,6 @@ on:
     branches: [main]
   pull_request:
 
-env:
-  # branches to build with while what cabbar needs waits in them (main
-  # once they're merged and gone)
-  CABBY_REF: held-cleared
-  CABPATCH_REF: tell
-
 jobs:
   arch:
     runs-on: ubuntu-24.04
@@ -23,7 +17,9 @@ jobs:
         run: ci/install.sh
       - name: Build Cabby
         run: |
-          git clone --depth 1 --branch "$CABBY_REF" https://github.com/cabby-lang/cabby /opt/cabby ||
+          # (Cabby's branch of the same name as this one, if there is one: a
+          # change to both, tested together; otherwise its main)
+          git clone --depth 1 --branch "${GITHUB_HEAD_REF:-main}" https://github.com/cabby-lang/cabby /opt/cabby ||
             git clone --depth 1 https://github.com/cabby-lang/cabby /opt/cabby
           make -C /opt/cabby -j"$(nproc)" cabby lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link \
             lib/libcabbyprocesses.a lib/libcabbyprocesses.so lib/processes.link \
@@ -31,7 +27,7 @@ jobs:
           echo /opt/cabby >> "$GITHUB_PATH"
       - name: Build Cabpatch
         run: |
-          git clone --depth 1 --branch "$CABPATCH_REF" https://github.com/cabby-lang/cabpatch /opt/cabpatch ||
+          git clone --depth 1 --branch "${GITHUB_HEAD_REF:-main}" https://github.com/cabby-lang/cabpatch /opt/cabpatch ||
             git clone --depth 1 https://github.com/cabby-lang/cabpatch /opt/cabpatch
           PATH=/opt/cabby:$PATH make -C /opt/cabpatch cabpatch
           echo /opt/cabpatch >> "$GITHUB_PATH"

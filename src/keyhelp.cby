@@ -301,6 +301,10 @@ object keyhelp : gui.window {
 		C.set_line_width 1.0
 		C.round_rectangle X + 0.5, Y + 0.5, W - 1.0, 51, CARD_RADIUS
 		look.icon C, "keyboard", X + 16.0, Y + 17.0, 18.0, SUBTEXT
+		// (for a screen reader: the search, then each key as an item)
+		int Search = C.part "entry", "Search the keys", X, Y, W, 52.0
+		C.part_detail Search, Typed.length > 0 ? Typed : "nothing typed"
+		int Lit = -1
 		C.set_font "Sans 15"
 		if Typed.length == 0 {
 			C.set_color SUBTEXT
@@ -327,12 +331,19 @@ object keyhelp : gui.window {
 			C.set_font "Sans Bold 11"
 			C.set_color SUBTEXT
 			C.write X + 16.0, At + 12.0, G.upper
+			C.part "heading", G, X, At, W, 36.0
 			double RowY = At + 36.0
 			for i in Shown.length {
 				if Shown[i].Group != G {
 					continue
 				}
 				draw_row Row, X + 8.0, RowY, W - 16.0, i
+				int Item = C.part "item", Shown[i].What, X + 8.0, RowY, W - 16.0, (double)HELP_ROW
+				C.part_detail Item, Shown[i].Keys.join("+")
+				C.part_selected Item, Row == Chosen
+				if Row == Chosen {
+					Lit = Item
+				}
 				RowY += (double)HELP_ROW
 				Row++
 			}
@@ -342,8 +353,11 @@ object keyhelp : gui.window {
 			look.card_at C, X, At, W, 52.0
 			C.set_font "Sans 13"
 			C.set_color SUBTEXT
-			look.write_centered C, X + W / 2.0, At + 17.0, All.length == 0 ? "Cabpatch didn't answer: is it running?" : "No keys do that"
+			str Nothing = All.length == 0 ? "Cabpatch didn't answer: is it running?" : "No keys do that"
+			look.write_centered C, X + W / 2.0, At + 17.0, Nothing
+			C.part "text", Nothing, X, At, W, 52.0
 		}
+		C.focus_part Lit >= 0 ? Lit : 0
 	}
 
 	// the order rows are drawn in isn't Shown's: the Nth drawn, as Shown's index

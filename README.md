@@ -146,10 +146,33 @@ side:
 Cabpatch's first start asks which style (or `cabpatch --style minimal`,
 `--style cabby`), and writes a config.cby that starts the right ones.
 
+### With a screen reader
+
+Everything cabbar draws says what it is to a screen reader (Orca), part
+by part (Cabby's `C.part`, from Cabby 1.88): the bar's workspaces, clock,
+buttons and status; the launcher's search and each program found, the
+chosen one with the keys as Up and Down move; the control centre's
+switches (Wi-Fi, Bluetooth, Quiet: on or off, and what they're on), the
+volume and brightness sliders, what's playing, the computer's numbers,
+the weather and the session's buttons; Wi-Fi's networks and Bluetooth's
+devices; the notifications, each card and its buttons, and the popups;
+the session menu and the keys help. A screen reader can press any of
+them.
+
+With `cabpatch.accessibility true` in Cabpatch's config.cby, the control
+centre and the notifications list take the keys as they open, for those
+who can't see the mouse: Tab and Down move to the next part, Shift+Tab
+and Up to the one before (the screen reader says each), Enter or Space
+presses it, Left and Right move a slider, and Escape closes it (in Wi-Fi's
+and Bluetooth's lists, it goes back).
+
 ## Tests
 
 `make test` runs each panel on its own by a script and clicks it
-(tests/panels.cby); makes cabbar the notification server on a D-Bus
+(tests/panels.cby), and reads them as a screen reader would
+(tests/reader.cby, a stand-in for the AT-SPI registry and Orca, on a bus
+of its own: the launcher, the control centre with Tab and Enter, the
+notifications and the keys); makes cabbar the notification server on a D-Bus
 session of its own and sends it notifications with `gdbus`; and starts
 Cabpatch with no screen and cabbar as its bar, and checks that it's a bar
 along the top that windows tile below, and that `cabbar keys` comes up
