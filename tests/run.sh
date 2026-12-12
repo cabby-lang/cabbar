@@ -102,6 +102,58 @@ printf 'sleep 3\nsleep 2\nsleep 3\n' >"$HOME/.local/share/cabbar/launched"
 out=$(panel launcher "")
 echo "$out" | grep -q "^found: Practice 3, Practice 2$" || fail "the launcher, nothing typed: those started before, most first: $out"
 echo "ok   the launcher: nothing till typed, the first time; then those started most"
+
+# a screen reader: each panel read part by part (tests/reader.cby, a
+# stand-in for the AT-SPI registry and Orca, on a bus of the test's own)
+read_panel() {
+	Bus=$(mktemp -d /tmp/cabbar-bus.XXXXXX)
+	Address=$(dbus-daemon --session --fork --print-address=1 --print-pid=3 --address="unix:path=$Bus/socket" 3>"$Bus/pid" </dev/null)
+	if [ -n "${3:-}" ]; then
+		DBUS_SESSION_BUS_ADDRESS=$Address cabby "$HERE/reader.cby" press "$3" >"$Bus/read" 2>&1 &
+	else
+		DBUS_SESSION_BUS_ADDRESS=$Address cabby "$HERE/reader.cby" >"$Bus/read" 2>&1 &
+	fi
+	Reader=$!
+	n=0
+	until grep -q waiting "$Bus/read" 2>/dev/null; do
+		[ "$n" -lt 100 ] || break
+		sleep 0.1
+		n=$((n + 1))
+	done
+	CABPATCH_ACCESSIBILITY=1 CABBY_ACCESSIBILITY=1 AT_SPI_BUS_ADDRESS=$Address DBUS_SESSION_BUS_ADDRESS=$Address \
+		CABBY_GUI_SCRIPT="wait 200; $2 close" env -u SDL_VIDEO_DRIVER cabby "$HERE/panels.cby" "$1" >/dev/null 2>&1 || true
+	n=0
+	while kill -0 "$Reader" 2>/dev/null && [ "$n" -lt 50 ]; do
+		sleep 0.1
+		n=$((n + 1))
+	done
+	kill "$Reader" 2>/dev/null || true
+	kill "$(cat "$Bus/pid")" 2>/dev/null || true
+	cat "$Bus/read"
+	rm -rf "$Bus"
+}
+if command -v dbus-daemon >/dev/null; then
+	out=$(read_panel launcher "pause 400; key down; wait 100; pause 2500;")
+	echo "$out" | grep -q "entry 'Search programs' - nothing typed" || fail "a reader, the launcher: its search: $out"
+	echo "$out" | grep -q "list item 'Practice 2' \[focused\] \[selected\]" || fail "a reader, the launcher: Down to the second, with the keys: $out"
+	out=$(read_panel control "wait 600; key tab; key tab; key enter; wait 100; pause 2500;")
+	echo "$out" | grep -q "switch 'Wi-Fi'" || fail "a reader, the control centre: Wi-Fi, a switch: $out"
+	echo "$out" | grep -q "slider 'Volume'" || fail "a reader, the control centre: the volume, a slider: $out"
+	echo "$out" | grep -q "switch 'Quiet' - Notifications held \[focused\] \[checked\]" || fail "a reader, the control centre: Tab, Tab, Enter: Quiet on, with the keys: $out"
+	out=$(read_panel control "pause 3000;" Quiet)
+	echo "$out" | grep -q "reader: pressed Quiet: true" || fail "a reader presses Quiet: $out"
+	echo "$out" | grep -q "switch 'Quiet' - Notifications held \[checked\]" || fail "a reader presses Quiet: it's on: $out"
+	out=$(read_panel notifications "wait 600; pause 2500;")
+	echo "$out" | grep -q "heading 'Notifications'" || fail "a reader, the notifications: the heading: $out"
+	echo "$out" | grep -q "push button 'Clear all' \[focused\]" || fail "a reader, the notifications: the keys with the first button: $out"
+	echo "$out" | grep -q "list item 'Recording saved'" || fail "a reader, the notifications: a card: $out"
+	out=$(read_panel keys "pause 2500;")
+	echo "$out" | grep -q "entry 'Search the keys' - nothing typed" || fail "a reader, the keys: its search: $out"
+	echo "$out" | grep -q "list item '.*' - Super+[A-Za-z]* \[focused\] \[selected\]" || fail "a reader, the keys: the first, with the keys: $out"
+	echo "ok   a screen reader: the launcher, the control centre (Tab, Enter, and pressed), the notifications and the keys, part by part"
+else
+	echo "skip a screen reader (no dbus-daemon)"
+fi
 panel keys "$(shot keys) key s; key c; key r; key e; key e; key n; wait 50; $(shot keys-found)" >/dev/null
 echo "ok   the keys, and searching them"
 line=$(timeout 10 "$CABBAR" status | head -n 1 || true)

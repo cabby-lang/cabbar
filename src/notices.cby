@@ -291,6 +291,10 @@ object popups : gui.window {
 		C.set_font "Sans 13"
 		C.set_color SUBTEXT
 		C.write 16.0, Y + 60.0, look.fitted(C, N.Body.replace("\n", " "), W - 32.0)
+		// (for a screen reader: the notification, and its X)
+		int Card = C.part "notification", N.Summary, 0.0, Y, W - 40.0, (double)POPUP_CARD
+		C.part_detail Card, N.App + ": " + N.Body.replace("\n", " ")
+		C.part "button", "Dismiss", W - 40.0, Y, 40.0, 36.0
 	}
 
 	// the X dismisses it; anywhere else on it opens it (its default action)
@@ -313,7 +317,9 @@ object tray : gui.window {
 	bool Quiet               // popups held (critical ones still come)
 	bool Serving             // cabbar is the notification server (another program may be)
 	int Scroll               // pixels scrolled down
-	str Asked                // for the bar: "quiet", "clear", "dismiss 12", "toggle 12", "action 12 KEY"
+	str Asked                // for the bar: "quiet", "clear", "dismiss 12", "toggle 12", "action 12 KEY", "close"
+	int Lit = -1             // the part with the keys (Tab, the arrows): its number, as its zone's
+	bool WasShowing
 	list str Zones           // what each zone does, as Asked says it
 	list double ZoneX
 	list double ZoneY
@@ -326,24 +332,84 @@ object tray : gui.window {
 		set_panel "top right"
 		set_margins BAR_HEIGHT + 8, 8, 0, 0
 		set_room -1
-		set_keyboard "on_click"
+		// (with accessibility on, the keys from when it opens: Tab and the
+		// arrows move through it, Enter presses, Escape closes it)
+		set_keyboard shell.has("CABPATCH_ACCESSIBILITY") ? "always" : "on_click"
 		set_size TRAY_WIDTH, 120
 		set_background "transparent"
 		C = add_canvas 0, 0
 		C.on_draw draw
 		C.on_click clicked
 		C.on_wheel wheeled
+		on_key keyed
+		every time.milliseconds(500), tick
 		set_size TRAY_WIDTH, wanted
+	}
+
+	// opened: the keys with its first part, for a screen reader's user
+	void tick {
+		if showing == WasShowing {
+			return
+		}
+		WasShowing = showing
+		Lit = -1
+		if showing && shell.has("CABPATCH_ACCESSIBILITY") {
+			move_lit 1
+			C.redraw
+		}
+	}
+
+	void keyed {
+		str K = key
+		if K == "escape" {
+			Asked = "close"
+			return
+		} else if K == "tab" || K == "down" {
+			move_lit 1
+		} else if K == "shift+tab" || K == "up" {
+			move_lit -1
+		} else if (K == "enter" || K == "space") && Lit >= 0 && Lit < (int)Zones.length {
+			Asked = Zones[Lit].copy
+		}
+		C.redraw
+	}
+
+	// the next part that does something (Step 1), or the one before (-1)
+	void move_lit int Step {
+		int N = (int)Zones.length
+		if N == 0 {
+			return
+		}
+		int At = Lit
+		for i in N {
+			At = At + Step
+			if At >= N {
+				At = 0
+			} else if At < 0 {
+				At = N - 1
+			}
+			if Zones[At].length > 0 {
+				Lit = At
+				return
+			}
+		}
 	}
 
 	list double Heights      // each card's, as last drawn (text is measured drawing)
 
-	void mark double X, double Y, double W, double H, const str &Does {
+	// a part of it: where a click does something, and what a screen reader
+	// says it is (the same number for both, so the keys move through them)
+	int mark const str &Role, const str &Name, const str &Detail, double X, double Y, double W, double H, const str &Does {
 		ZoneX.add X
 		ZoneY.add Y
 		ZoneW.add W
 		ZoneH.add H
 		Zones.add Does.copy
+		int Part = C.part Role, Name, X, Y, W, H
+		if Detail.length > 0 {
+			C.part_detail Part, Detail
+		}
+		return Part
 	}
 
 	// a card's height: one line of body closed; all of it, and buttons, open
@@ -389,6 +455,11 @@ object tray : gui.window {
 	}
 
 	void draw {
+		draw_all
+		C.focus_part Lit < C.parts ? Lit : -1
+	}
+
+	void draw_all {
 		Zones.clear
 		ZoneX.clear
 		ZoneY.clear
@@ -406,20 +477,22 @@ object tray : gui.window {
 		C.set_font "Sans Bold 16"
 		C.set_color TEXT
 		C.write 4.0, 9.0, "Notifications"
+		mark "heading", "Notifications", Items.length.text + (Items.length == 1 ? " notification" : " notifications"), 0.0, 0.0, 140.0, 36.0, ""
 		C.set_font "Sans 13"
 		double ClearW = C.text_width("Clear all") + 28.0
 		double ClearX = W - ClearW
 		look.card_at C, ClearX, 0.0, ClearW, 36.0
 		C.set_color TEXT
 		look.write_centered C, ClearX + ClearW / 2.0, 9.0, "Clear all"
-		mark ClearX, 0.0, ClearW, 36.0, "clear"
+		mark "button", "Clear all", "", ClearX, 0.0, ClearW, 36.0, "clear"
 		double QuietW = 12.0 + C.text_width("Quiet") + 10.0 + 36.0 + 12.0
 		double QuietX = ClearX - 8.0 - QuietW
 		look.card_at C, QuietX, 0.0, QuietW, 36.0
 		C.set_color TEXT
 		C.write QuietX + 12.0, 9.0, "Quiet"
 		look.switch C, QuietX + QuietW - 48.0, 8.0, Quiet
-		mark QuietX, 0.0, QuietW, 36.0, "quiet"
+		int QuietPart = mark "switch", "Quiet", "holds the popups", QuietX, 0.0, QuietW, 36.0, "quiet"
+		C.part_checked QuietPart, Quiet
 		double Y = 44.0 - (double)Scroll
 		if !Serving {
 			look.card_at C, 0.0, Y, W, 44.0
@@ -446,7 +519,10 @@ object tray : gui.window {
 		bool Open = Items[I].Open
 		str Edge = Open ? ACCENT.copy : (Items[I].Urgency == 2 ? DANGER.copy : BORDER.copy)
 		look.card_edged C, 0.0, Y, W, H, Edge
-		mark 0.0, Y, W, H, "toggle " + Items[I].Id.text
+		str About = Items[I].App + (Items[I].Read ? "" : ", new") + ", " + notices.ago(Items[I].At) + ": " + Items[I].Body.replace("\n", " ")
+		str Summary = Items[I].Summary.copy
+		int Card = mark "item", Summary, About, 0.0, Y, W, H, "toggle " + Items[I].Id.text
+		C.part_selected Card, Open
 		str IconName = Items[I].Icon.copy
 		bool Own = Icons.draw C, IconName, 14.0, Y + 13.0, Items[I].Read ? SUBTEXT : ACCENT
 		if Own && !Items[I].Read {
@@ -460,7 +536,7 @@ object tray : gui.window {
 		str When = notices.ago Items[I].At
 		C.write W - 44.0 - C.text_width(When), Y + 13.0, When
 		look.icon C, "close", W - 32.0, Y + 13.0, 14.0, SUBTEXT
-		mark W - 40.0, Y, 40.0, 36.0, "dismiss " + Items[I].Id.text
+		mark "button", "Dismiss", Summary, W - 40.0, Y, 40.0, 36.0, "dismiss " + Items[I].Id.text
 		C.set_font "Sans Bold 14"
 		C.set_color TEXT
 		C.write 16.0, Y + 36.0, look.fitted(C, Items[I].Summary, W - 32.0)
@@ -489,7 +565,7 @@ object tray : gui.window {
 				break
 			}
 			look.button C, X, ButtonY, ButtonW, Label, First ? ACCENT : BORDER, First ? ON_ACCENT : TEXT
-			mark X, ButtonY, ButtonW, 32.0, "action " + Items[I].Id.text + " " + A[k]
+			mark "button", Label, Summary, X, ButtonY, ButtonW, 32.0, "action " + Items[I].Id.text + " " + A[k]
 			X += ButtonW + 8.0
 			First = false
 			k += 2
@@ -498,7 +574,7 @@ object tray : gui.window {
 		double ReadW = C.text_width("Mark as read") + 28.0
 		if X + ReadW <= W - 16.0 {
 			look.button C, X, ButtonY, ReadW, "Mark as read", BORDER, TEXT
-			mark X, ButtonY, ReadW, 32.0, "dismiss " + Items[I].Id.text
+			mark "button", "Mark as read", Summary, X, ButtonY, ReadW, 32.0, "dismiss " + Items[I].Id.text
 		}
 	}
 

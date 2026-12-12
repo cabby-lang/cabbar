@@ -1,0 +1,104 @@
+// reader.cby -- a screen reader's stand-in, for tests/run.sh: on a bus
+// of the test's own it's the AT-SPI registry a panel joins (it answers
+// Embed); a second after, it reads what's there, as Orca would, and says
+// it: each object's role and name, what it says after its name, and
+// whether it has the keys, is checked or chosen. With "press NAME", it
+// then presses the part called NAME, and reads it all again.
+//
+//   cabby tests/reader.cby [press NAME]
+use dbus
+use events
+
+object reader {
+	dbus.bus Bus
+	str App
+	str Press
+	str Pressing                       // the path of the part to press
+	timer Later
+	int Step
+
+	void begin const str &ToPress {
+		Press = ToPress.copy
+		Bus = dbus.session
+		Bus.own_name "org.a11y.atspi.Registry"
+		Bus.serve "/org/a11y/atspi/accessible/root"
+		Bus.on_call answer
+		Later.on_tick next
+		println "reader: waiting"
+	}
+
+	void answer {
+		if Bus.call_name != "Embed" {
+			Bus.fail "org.a11y.atspi.Error", "not here"
+			return
+		}
+		json Values = Bus.call_values
+		App = Values[0][0].str
+		dbus.message A = dbus.answer
+		A.begin_struct
+		A.add_str Bus.name
+		A.add_path "/org/a11y/atspi/accessible/root"
+		A.end_struct
+		Bus.reply A
+		Later.after time.milliseconds(1000)
+	}
+
+	json ask const str &Path, const str &Interface, const str &Method {
+		dbus.message M = dbus.method_call App, Path, Interface, Method
+		return Bus.call M
+	}
+
+	str property const str &Path, const str &Name {
+		str Who = App.copy
+		return Bus.property(Who, Path, "org.a11y.atspi.Accessible", Name).str
+	}
+
+	void walk const str &Path, int Depth {
+		str Role = ask(Path, "org.a11y.atspi.Accessible", "GetRoleName")[0].str
+		str Name = property(Path, "Name")
+		str Line = "  ".repeat(Depth) + Role + " '" + Name + "'"
+		str Detail = property(Path, "Description")
+		if Detail.length > 0 {
+			Line += " - " + Detail
+		}
+		long Bits = ask(Path, "org.a11y.atspi.Accessible", "GetState")[0][0].long
+		if (Bits / 4096) % 2 == 1 {
+			Line += " [focused]"
+		}
+		if (Bits / 16) % 2 == 1 {
+			Line += " [checked]"
+		}
+		if (Bits / 8388608) % 2 == 1 {
+			Line += " [selected]"
+		}
+		if Press.length > 0 && Name == Press && Pressing.length == 0 {
+			Pressing = Path.copy
+		}
+		println Line
+		json Kids = ask(Path, "org.a11y.atspi.Accessible", "GetChildren")[0]
+		for I in Kids.length {
+			walk Kids[I][1].str, Depth + 1
+		}
+	}
+
+	void next {
+		Step++
+		println "reader: the tree"
+		walk "/org/a11y/atspi/accessible/root", 0
+		if Step == 1 && Pressing.length > 0 {
+			dbus.message M = dbus.method_call App, Pressing, "org.a11y.atspi.Action", "DoAction"
+			M.add_int 0
+			println "reader: pressed " + Press + ":", Bus.call(M)[0].bool
+			Later.after time.milliseconds(500)
+			return
+		}
+		events.stop
+	}
+}
+
+int main int Argc, str Argv[] {
+	reader R
+	R.begin Argc > 2 && Argv[1] == "press" ? Argv[2] : ""
+	events.run
+	return 0
+}

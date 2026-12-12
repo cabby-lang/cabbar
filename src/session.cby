@@ -86,7 +86,10 @@ object session : gui.window {
 			C.set_font Is ? "Sans Bold 13" : "Sans 13"
 			C.set_color Ink
 			look.write_centered C, X + (double)SESSION_CARD / 2.0, Y + 78.0, Names[i]
+			// (for a screen reader: each a button, the chosen one with the keys)
+			C.part "button", Names[i], X, Y, (double)SESSION_CARD, (double)SESSION_CARD
 		}
+		C.focus_part Chosen
 		C.set_font "Sans 12"
 		C.set_color SUBTEXT
 		double Middle = (double)C.width / 2.0
