@@ -721,6 +721,7 @@ object bar : gui.window {
 			if On.length > 0 {
 				Tray.set_screen On
 			}
+			Tray.ready_keys
 			Tray.show
 			Pops.hide
 			changed_notices
@@ -740,6 +741,7 @@ object bar : gui.window {
 			if On.length > 0 {
 				Control.set_screen On
 			}
+			Control.ready_keys
 			Control.show
 			Control.read_all
 			Control.fit
