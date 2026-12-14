@@ -40,13 +40,14 @@ object control : gui.window {
 	int Lit = -1               // the part with the keys (Tab, the arrows): its number, as its zone's
 	bool WasShowing
 	bool Reader                // accessibility on, as it was opened: it takes the keys
+	bool ByKeys                // opened with a key (Super+c: cabbar's told to show it), not clicked: it takes the keys too
 
 	// about to be shown: with accessibility on (asked of Cabpatch now: it
 	// may have been turned on since cabbar started), it takes the keys,
 	// for a screen reader's user; otherwise only when it's clicked
 	void ready_keys {
 		Reader = cabpatch.accessible
-		set_keyboard Reader ? "always" : "on_click"
+		set_keyboard Reader || ByKeys ? "always" : "on_click"
 	}
 
 	str Sure                   // a session button clicked once: clicked again, it's done
@@ -217,7 +218,7 @@ object control : gui.window {
 			WasShowing = showing
 			// (opened: the keys with its first part, for a screen reader's user)
 			Lit = -1
-			if showing && Reader {
+			if showing && (Reader || ByKeys) {
 				first_lit
 				C.redraw
 			}
