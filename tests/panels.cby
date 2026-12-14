@@ -1,7 +1,7 @@
 // Each of cabbar's panels on its own, with things to show, for a test
 // script to click and take pictures of (tests/run.sh, with no screen):
 //
-//	cabby tests/panels.cby popups|notifications|control|keys|launcher [ICON]
+//	cabby tests/panels.cby popups|notifications|control|greeter|keys|launcher [ICON]
 
 use local ../src/look
 use local ../src/notices
@@ -82,6 +82,8 @@ int main int Argc, str Argv[] {
 		K.run
 	} else {
 		control C
+		// (greeter: the login screen's, cabbar greeter's)
+		C.Greeter = Which == "greeter"
 		C.run
 		println "asked:", C.Asked
 		println "weather:", C.Weather.Temperature, C.Weather.Says

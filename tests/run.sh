@@ -65,6 +65,7 @@ echo "ok   the notifications' list: Quiet, a card's X, and its Open"
 out=$(panel popups "$(shot popups) press 1 200 50;")
 echo "$out" | grep -q "asked: open 1" || fail "a popup clicked: $out"
 echo "ok   a popup clicked opens it"
+panel greeter "wait 400; $(shot greeter-control)" >/dev/null
 out=$(panel control "$(shot control) press 1 100 100;")
 echo "$out" | grep -q "asked: quiet" || fail "the control centre's Quiet: $out"
 echo "ok   the control centre: Quiet"
@@ -143,6 +144,11 @@ if command -v dbus-daemon >/dev/null; then
 	out=$(read_panel control "pause 3000;" Quiet)
 	echo "$out" | grep -q "reader: pressed Quiet: true" || fail "a reader presses Quiet: $out"
 	echo "$out" | grep -q "switch 'Quiet' - Notifications held \[checked\]" || fail "a reader presses Quiet: it's on: $out"
+	out=$(read_panel greeter "wait 600; pause 2500;")
+	echo "$out" | grep -q "slider 'Volume'" || fail "a reader, the login screen's control centre: the volume: $out"
+	echo "$out" | grep -q "push button 'Power off'" || fail "a reader, the login screen's control centre: Power off: $out"
+	echo "$out" | grep -q "push button 'Suspend'" || fail "a reader, the login screen's control centre: Suspend: $out"
+	if echo "$out" | grep -q "Wi-Fi\|Log out\|Lock"; then fail "a reader, the login screen's control centre: a session's things in it: $out"; fi
 	out=$(read_panel notifications "wait 600; pause 2500;")
 	echo "$out" | grep -q "heading 'Notifications'" || fail "a reader, the notifications: the heading: $out"
 	echo "$out" | grep -q "push button 'Clear all' \[focused\]" || fail "a reader, the notifications: the keys with the first button: $out"
@@ -150,7 +156,7 @@ if command -v dbus-daemon >/dev/null; then
 	out=$(read_panel keys "pause 2500;")
 	echo "$out" | grep -q "entry 'Search the keys' - nothing typed" || fail "a reader, the keys: its search: $out"
 	echo "$out" | grep -q "list item '.*' - Super+[A-Za-z]* \[focused\] \[selected\]" || fail "a reader, the keys: the first, with the keys: $out"
-	echo "ok   a screen reader: the launcher, the control centre (Tab, Enter, and pressed), the notifications and the keys, part by part"
+	echo "ok   a screen reader: the launcher, the control centre (Tab, Enter, and pressed), the login screen's, the notifications and the keys, part by part"
 else
 	echo "skip a screen reader (no dbus-daemon)"
 fi
@@ -296,6 +302,16 @@ echo "ok   cabbar minimal: a plain bar, 24 high ($(msg layers | grep '^cabbar-mi
 msg spawn "$CABBAR" wallpaper "$HERE/wall.png" >/dev/null
 wait_until layers '^cabbar-wallpaper background 0 0 '
 echo "ok   cabbar wallpaper: behind the windows ($(msg layers | grep '^cabbar-wallpaper'))"
+msg spawn "$CABBAR" greeter >/dev/null
+n=0
+until [ "$(msg layers | grep -c '^cabbar top 0 0 [0-9]* 48$')" = 2 ]; do
+	[ "$n" -lt 100 ] || fail "cabbar greeter: a second bar along the top: $(msg layers)"
+	sleep 0.1
+	n=$((n + 1))
+done
+[ -n "$SHOTS" ] && command -v grim >/dev/null && grim -g "0,0 1920x48" "$SHOTS/greeter-bar.png" 2>/dev/null || true
+pkill -f "cabbar greeter" || true
+echo "ok   cabbar greeter: the login screen's bar"
 msg spawn "$CABBAR" menu >/dev/null
 wait_until layers '^cabbar-menu overlay .* keyboard'
 echo "ok   cabbar menu: along the top, with the keyboard"
