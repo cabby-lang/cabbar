@@ -184,6 +184,7 @@ object bar : gui.window {
 	control Control
 	catcher Away             // a click away from a popup on this bar's screen
 	str PanelScreen          // where the control centre or the list is open
+	bool ByKeys              // (what's opened now was asked for with a key, as Super+c, not clicked)
 	launcher Launch          // kept, so it shows at once (the first bar's)
 	keyhelp Keys
 	session Leave
@@ -233,7 +234,9 @@ object bar : gui.window {
 			if First {
 				str What = Line[5 to]
 				str On = focused_screen
+				ByKeys = true
 				open_panel What, On
+				ByKeys = false
 			}
 			return
 		}
@@ -375,7 +378,9 @@ object bar : gui.window {
 				str What = Values[0].str
 				Bus.reply A   // (answered first: the one asking needn't wait)
 				str On = focused_screen
+				ByKeys = true
 				open_panel What, On
+				ByKeys = false
 			} else {
 				Bus.fail "org.freedesktop.DBus.Error.UnknownMethod", "no method " + Name
 			}
@@ -721,6 +726,7 @@ object bar : gui.window {
 			if On.length > 0 {
 				Tray.set_screen On
 			}
+			Tray.ByKeys = ByKeys
 			Tray.ready_keys
 			Tray.show
 			Pops.hide
@@ -741,6 +747,7 @@ object bar : gui.window {
 			if On.length > 0 {
 				Control.set_screen On
 			}
+			Control.ByKeys = ByKeys
 			Control.ready_keys
 			Control.show
 			Control.read_all

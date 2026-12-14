@@ -321,13 +321,14 @@ object tray : gui.window {
 	str Asked                // for the bar: "quiet", "clear", "dismiss 12", "toggle 12", "action 12 KEY", "close"
 	int Lit = -1             // the part with the keys (Tab, the arrows): its number, as its zone's
 	bool Reader                // accessibility on, as it was opened: it takes the keys
+	bool ByKeys                // opened with a key (Super+c: cabbar's told to show it), not clicked: it takes the keys too
 
 	// about to be shown: with accessibility on (asked of Cabpatch now: it
 	// may have been turned on since cabbar started), it takes the keys,
 	// for a screen reader's user; otherwise only when it's clicked
 	void ready_keys {
 		Reader = cabpatch.accessible
-		set_keyboard Reader ? "always" : "on_click"
+		set_keyboard Reader || ByKeys ? "always" : "on_click"
 	}
 
 	bool WasShowing
@@ -364,7 +365,7 @@ object tray : gui.window {
 		}
 		WasShowing = showing
 		Lit = -1
-		if showing && Reader {
+		if showing && (Reader || ByKeys) {
 			move_lit 1
 			C.redraw
 		}

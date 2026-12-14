@@ -34,7 +34,14 @@ In Cabpatch's settings, `~/.config/cabpatch/config.cby`:
 cabpatch.spawn "/path/to/cabbar"
 cabpatch.bind "Super+d", "spawn /path/to/cabbar launcher"
 cabpatch.bind "Super+slash", "spawn /path/to/cabbar keys"
+cabpatch.bind "Super+c", "tell control"
+cabpatch.bind "Super+n", "tell bell"
 ```
+
+Super+c opens the control centre and Super+n the notifications, without
+the mouse: opened with a key, each takes the keys, its first part ringed;
+Tab or the arrows move the ring, Enter presses, Left and Right move a
+slider, Escape closes (pressed again, the key closes it too).
 
 Stop any other notification program first (mako, dunst, swaync): cabbar
 shows notifications itself.
