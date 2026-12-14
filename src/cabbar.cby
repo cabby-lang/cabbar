@@ -80,8 +80,10 @@ object calendar : gui.window {
 		set_title "cabbar-calendar"
 		set_panel "top"
 		set_margins BAR_HEIGHT + 8, 0, 0, 0
-		set_room 0
-		set_size 320, 368
+		// (as the control centre: its margin from the screen's top, not from
+		// under the bar's room, where it came twice as far down)
+		set_room -1
+		set_size 320, 320
 		set_background "transparent"
 		C = add_canvas 0, 0
 		C.on_draw draw
@@ -132,10 +134,6 @@ object calendar : gui.window {
 			}
 			look.write_centered C, X, Y, (d + 1).text
 		}
-		C.set_color BORDER
-		C.fill_rectangle 16, H - 44.0, W - 32.0, 1
-		C.set_color SUBTEXT
-		C.write 16, H - 32.0, "Today: " + Today.format("dddd d mmmm")
 	}
 
 	void clicked {
