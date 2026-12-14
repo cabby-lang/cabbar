@@ -36,6 +36,7 @@ const int MOST_ROWS = 9
 object control : gui.window {
 	gui.canvas C
 	bool Quiet                 // as the bar says (it holds notifications)
+	bool Greeter               // the login screen's (cabbar greeter): the sound, the brightness, the battery, and the power; nothing of a session's
 	str Asked                  // for the bar: "quiet", or "close" (Escape)
 	int Lit = -1               // the part with the keys (Tab, the arrows): its number, as its zone's
 	bool WasShowing
@@ -269,6 +270,9 @@ object control : gui.window {
 		if Page.length > 0 {
 			return page_tall
 		}
+		if Greeter {
+			return sliders_high + 8.0 + (power.has_battery ? 76.0 + 8.0 : 0.0) + 48.0 + (Sure.length > 0 ? 28.0 : 0.0)
+		}
 		double H = (double)(TILE_HIGH * 2 + 8) + 8.0 + sliders_high + 8.0
 		if Player.length > 0 {
 			H += 76.0 + 8.0
@@ -335,6 +339,10 @@ object control : gui.window {
 		double W = (double)CONTROL_WIDTH
 		double Half = (W - 8.0) / 2.0
 		double Y = 0.0
+		if Greeter {
+			draw_greeter W
+			return
+		}
 		// the tiles
 		str WifiState = !HasWifi && WifiName.length == 0 ? "Not here" : (WifiName.length > 0 ? WifiName.copy : (WifiOn ? "Not connected" : "Off"))
 		draw_tile 0.0, Y, Half, "wifi", "Wi-Fi", WifiState, WifiOn, "wifi"
@@ -457,6 +465,48 @@ object control : gui.window {
 				look.card_at C, X, Y, ButtonW, 48.0
 			}
 			str Ink = Asking ? ON_ACCENT.copy : ((int)i == 4 ? DANGER.copy : TEXT.copy)
+			look.icon C, Icons[i], X + ButtonW / 2.0 - 10.0, Y + 14.0, 20.0, Ink
+			mark "button", Names[i], Asking ? "Press again to " + Names[i].lower : "", X, Y, ButtonW, 48.0, "session " + Names[i]
+		}
+	}
+
+	// the login screen's: the sound and the brightness, the battery (if
+	// there's one), and suspending, restarting and turning off
+	void draw_greeter double W {
+		double Y = 0.0
+		double SlidersH = sliders_high
+		look.card_at C, 0.0, Y, W, SlidersH
+		draw_slider Y + 16.0, Muted ? "muted" : "volume", "Volume", Volume, Muted ? "Muted: the icon turns it back on" : "The icon mutes it", "volume"
+		if Bright >= 0 {
+			draw_slider Y + 86.0, "brightness", "Brightness", Bright, "", "brightness"
+		}
+		Y += SlidersH + 8.0
+		if power.has_battery {
+			look.card_at C, 0.0, Y, W, 76.0
+			int B = power.battery_percent
+			str Color = B <= 15 ? DANGER.copy : GOOD.copy
+			draw_stat 16.0, Y + 16.0, W - 32.0, "Battery", B.text + "%", (double)B / 100.0, Color, power.charging ? "Charging" : (power.plugged_in ? "Plugged in" : "On battery")
+			Y += 84.0
+		}
+		if Sure.length > 0 {
+			C.set_font "Sans 13"
+			C.set_color DANGER
+			look.write_centered C, W / 2.0, Y + 4.0, "Click " + Sure.lower + " again to do it"
+			Y += 28.0
+		}
+		list str Names = {"Suspend", "Restart", "Power off"}
+		list str Icons = {"quiet", "reboot", "power"}
+		double ButtonW = (W - 16.0) / 3.0
+		for i in 3 {
+			double X = (ButtonW + 8.0) * (double)i
+			bool Asking = Sure == Names[i]
+			if Asking {
+				C.set_color DANGER
+				C.fill_round_rectangle X, Y, ButtonW, 48.0, CARD_RADIUS
+			} else {
+				look.card_at C, X, Y, ButtonW, 48.0
+			}
+			str Ink = Asking ? ON_ACCENT.copy : ((int)i == 2 ? DANGER.copy : TEXT.copy)
 			look.icon C, Icons[i], X + ButtonW / 2.0 - 10.0, Y + 14.0, 20.0, Ink
 			mark "button", Names[i], Asking ? "Press again to " + Names[i].lower : "", X, Y, ButtonW, 48.0, "session " + Names[i]
 		}
@@ -1210,6 +1260,8 @@ object control : gui.window {
 			cabpatch.spawn "systemctl reboot"
 		} else if Name == "Power off" {
 			cabpatch.spawn "systemctl poweroff"
+		} else if Name == "Suspend" {
+			cabpatch.spawn "systemctl suspend"
 		}
 	}
 }

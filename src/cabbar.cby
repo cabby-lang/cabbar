@@ -173,6 +173,7 @@ object bar : gui.window {
 	int Unread               // notifications not seen: a dot on the bell
 	str Asked                // a bar not the first: what it's asked the first to do
 	bool First               // the first screen's bar: it holds what's below
+	bool Greeter             // the login screen's (cabbar greeter): the time, and the sound, brightness, battery and power; no workspaces, launcher or notifications
 	list bar Others          // the other screens' bars
 	dbus.bus Bus
 	bool Serving             // the notification server, this
@@ -744,6 +745,7 @@ object bar : gui.window {
 				return
 			}
 			Control.Quiet = Quiet
+			Control.Greeter = Greeter
 			if On.length > 0 {
 				Control.set_screen On
 			}
@@ -795,11 +797,16 @@ object bar : gui.window {
 			Numbers.add "1"
 			States.add "focused"
 		}
+		if Greeter {
+			Numbers.clear
+		}
 		double LeftWidth = 12.0 + 32.0 + 9.0 + 32.0 * (double)Numbers.length
-		look.card_at C, 8.0, Top, LeftWidth, High
-		icon_button 14.0, "overview", OVERVIEW
-		C.set_color BORDER
-		C.fill_rectangle 50, 16, 1, 16
+		if !Greeter {
+			look.card_at C, 8.0, Top, LeftWidth, High
+			icon_button 14.0, "overview", OVERVIEW
+			C.set_color BORDER
+			C.fill_rectangle 50, 16, 1, 16
+		}
 		double X = 55.0
 		C.set_font "Sans Bold 13"
 		for i in Numbers.length {
@@ -848,19 +855,26 @@ object bar : gui.window {
 		// right: the launcher, the keyboard, notifications, and the control centre
 		C.set_font "Sans 13"
 		double StatusWidth = 8.0 + 16.0 + 8.0 + 16.0 + (Battery.length > 0 ? 8.0 + 16.0 + 6.0 + C.text_width(Battery) : 0.0) + 8.0
-		double RightWidth = 6.0 + 32.0 * 3.0 + 9.0 + StatusWidth + 6.0
+		// (the login screen's: the power, then the same)
+		int Buttons = Greeter ? 1 : 3
+		double RightWidth = 6.0 + 32.0 * (double)Buttons + 9.0 + StatusWidth + 6.0
 		double RightX = W - 8.0 - RightWidth
 		look.card_at C, RightX, Top, RightWidth, High
-		icon_button RightX + 6.0, "launcher", LAUNCHER
-		icon_button RightX + 38.0, "keyboard", KEYBOARD
-		icon_button RightX + 70.0, "bell", BELL
-		if Unread > 0 {
-			C.set_color NEEDS_YOU
-			C.fill_circle RightX + 70.0 + 23.0, 15.0, 3.5
+		if Greeter {
+			icon_button RightX + 6.0, "power", CONTROL
+		} else {
+			icon_button RightX + 6.0, "launcher", LAUNCHER
+			icon_button RightX + 38.0, "keyboard", KEYBOARD
+			icon_button RightX + 70.0, "bell", BELL
+			if Unread > 0 {
+				C.set_color NEEDS_YOU
+				C.fill_circle RightX + 70.0 + 23.0, 15.0, 3.5
+			}
 		}
+		double Gap = RightX + 6.0 + 32.0 * (double)Buttons + 4.0
 		C.set_color BORDER
-		C.fill_rectangle RightX + 106.0, 16, 1, 16
-		double Sx = RightX + 111.0
+		C.fill_rectangle Gap - 1.0, 16, 1, 16
+		double Sx = Gap + 5.0
 		C.set_color BORDER
 		C.fill_round_rectangle Sx, 10, StatusWidth, 28, CONTROL_RADIUS
 		look.icon C, OnWifi ? "wifi" : "screen", Sx + 8.0, 16.0, 16.0, TEXT
@@ -1121,12 +1135,16 @@ int main int Argc, str Argv[] {
 	}
 	// a bar on each screen; the first runs, and holds the others, which
 	// show beside it
+	// (`cabbar greeter`: the login screen's bar, for Cabgreet)
+	bool Greeter = Argc >= 2 && Argv[1] == "greeter"
 	bar Main
 	Main.Screen = Screens[0].copy
 	Main.First = true
+	Main.Greeter = Greeter
 	for i in 1 to Screens.length - 1 {
 		bar B
 		B.Screen = Screens[i].copy
+		B.Greeter = Greeter
 		Main.Others.add B
 	}
 	for i in Main.Others.length {
