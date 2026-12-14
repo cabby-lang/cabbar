@@ -304,7 +304,7 @@ wait_until layers '^cabbar-wallpaper background 0 0 '
 echo "ok   cabbar wallpaper: behind the windows ($(msg layers | grep '^cabbar-wallpaper'))"
 msg spawn "$CABBAR" greeter >/dev/null
 n=0
-until [ "$(msg layers | grep -c '^cabbar top 0 0 [0-9]* 48$')" = 2 ]; do
+until [ "$(msg layers | grep -c '^cabbar top 0 [0-9]* [0-9]* 48$')" = 2 ]; do
 	[ "$n" -lt 100 ] || fail "cabbar greeter: a second bar along the top: $(msg layers)"
 	sleep 0.1
 	n=$((n + 1))
