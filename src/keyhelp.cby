@@ -107,6 +107,25 @@ str keyhelp.what const str &Command, str &Group {
 		return "Move the window to the screen before"
 	}
 	Group = "Programs and Cabpatch"
+	if Verb == "tell" && W.length >= 2 {
+		// (one of the bar's: "tell launcher else spawn cabbar launcher")
+		if W[1] == "launcher" {
+			return "The launcher"
+		} else if W[1] == "session" {
+			return "Lock, log out or power off"
+		} else if W[1] == "keys" {
+			return "These keys"
+		} else if W[1] == "control" {
+			return "The control centre"
+		} else if W[1] == "bell" {
+			return "The notifications"
+		} else if W[1] == "keyboard" {
+			return "The on-screen keyboard"
+		} else if W[1] == "overview" {
+			Group = "Workspaces"
+			return "The workspaces, side by side"
+		}
+	}
 	if Verb == "spawn" {
 		return keyhelp.program Rest
 	} else if Verb == "reload" {

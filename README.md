@@ -9,8 +9,8 @@ drawn in lines of one weight.
 
 ## Building
 
-Cabby 1.85.0 or newer (its gui windows as panels, which change size
-while they show, and SVG icons), with SDL 3:
+Cabby 1.92.0 or newer (its gui windows as panels, which change size
+while they show, SVG icons, screens read and keys typed), with SDL 3:
 
 ```
 make
@@ -48,11 +48,29 @@ shows notifications itself.
 
 A bar goes along the top of each screen:
 
-* **Left:** the workspaces, the screen's own in blue; a click shows one.
+* **Left:** the overview button, then the workspaces, the screen's own in
+  blue; a click shows one.
 * **Middle:** the time and date; a click opens the calendar (the arrows
   page through the months).
 * **Right:** the launcher, the on-screen keyboard, notifications, and the
   control centre's button, which shows Wi-Fi, the sound and the battery.
+
+**The overview** (the bar's left button, or Alt+Tab in Cabpatch's Cabby
+style: `tell overview`): the workspaces side by side, a picture of each as
+you last saw it, the one you're on in the middle. Left and Right (or the
+wheel) bring another to the middle, Enter or a click on the middle one goes
+there, 1 to 9 and 0 go straight to one, Escape closes it. The last card is
+an empty workspace. The pictures are read from the screen (Cabby's
+`gui.snapshot`) a moment after something changes there, small (400 pixels
+wide), and kept in memory only; a workspace not seen since the bar started
+shows its programs' names instead.
+
+**The on-screen keyboard** (the bar's keyboard button, or `tell keyboard`
+bound to a key): a card of keys along the bottom, typing into the window
+you were in (it never takes the keyboard itself, and windows make room for
+it). Shift, Ctrl, Alt and Super are held for the next key once tapped, and
+kept held if tapped twice; a held Backspace or arrow goes on. Its last key
+hides it.
 
 The bar hears from Cabpatch when anything changes (`cabpatch msg
 subscribe`), so it's never behind.

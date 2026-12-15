@@ -50,6 +50,8 @@ use local session
 use local wallpaper
 use local catcher
 use local weather
+use local overview
+use local keyboard
 
 const int WORKSPACE = 1   // (what's clicked: a kind of zone)
 const int OVERVIEW = 2
@@ -189,6 +191,9 @@ object bar : gui.window {
 	launcher Launch          // kept, so it shows at once (the first bar's)
 	keyhelp Keys
 	session Leave
+	overview Over            // the workspaces' carousel, and their pictures (the first bar's)
+	osk Typing               // the on-screen keyboard (the first bar's)
+	long SnapAt              // when to read the screens' pictures next (0: not till something changes)
 
 	void build {
 		set_title "cabbar"
@@ -214,6 +219,7 @@ object bar : gui.window {
 		Status.start "\"$CABBAR\" status & read -r Done; kill $! 2>/dev/null"
 		if First {
 			serve
+			SnapAt = look.now_ms + 1500
 		}
 	}
 
@@ -244,6 +250,29 @@ object bar : gui.window {
 		}
 		refresh
 		C.redraw
+		if First {
+			// (what's on the screens read once it's settled: windows slid
+			// into place)
+			SnapAt = look.now_ms + 700
+		}
+	}
+
+	// what's on each screen now, kept as the picture of the workspace it
+	// shows: not while a panel of ours covers it (then a moment later)
+	void snap_shown {
+		bool Covered = Over.showing || Launch.showing || Keys.showing || Leave.showing
+		Covered = Covered || Control.showing || Tray.showing || Calendar.showing
+		if Covered {
+			SnapAt = look.now_ms + 1500
+			return
+		}
+		SnapAt = 0
+		for Line in Workspaces {
+			list str Parts = Line.split " "
+			if Parts.length >= 4 && Parts[1] != "-" && Parts[2] != "hidden" && Parts[0].is_int {
+				Over.snap Parts[0].to_int, Parts[1]
+			}
+		}
 	}
 
 	// a line from `cabbar status`
@@ -280,6 +309,9 @@ object bar : gui.window {
 		}
 		if !First {
 			return
+		}
+		if SnapAt > 0 && look.now_ms >= SnapAt {
+			snap_shown
 		}
 		for i in Others.length {
 			if Others[i].Asked.length > 0 {
@@ -649,17 +681,37 @@ object bar : gui.window {
 		}
 	}
 
+	// the on-screen keyboard shown, or hidden (on the screen worked on)
+	void toggle_keyboard {
+		if Typing.showing {
+			Typing.hide
+			return
+		}
+		str On = focused_screen
+		if On.length > 0 {
+			Typing.set_screen On
+		}
+		Typing.show
+		Typing.C.redraw
+	}
+
 	// one of those that cover the screen (the launcher, the keys, the
 	// session): what's open closed, and it shown, ready, on the screen On
 	void open_overlay const str &What, const str &On {
 		// (asked again while it shows, as Super+d pressed twice: it closes)
 		bool Again = (What == "launcher" && Launch.showing) || (What == "keys" && Keys.showing)
-		Again = Again || (What == "session" && Leave.showing)
+		Again = Again || (What == "session" && Leave.showing) || (What == "overview" && Over.showing)
 		if Again {
 			Launch.hide
 			Keys.hide
 			Leave.hide
+			Over.hide
 			return
+		}
+		if What == "overview" {
+			// (what's on the screens now, before it covers them)
+			refresh
+			snap_shown
 		}
 		close_panels
 		Calendar.hide
@@ -674,7 +726,17 @@ object bar : gui.window {
 		if What != "session" {
 			Leave.hide
 		}
-		if What == "launcher" {
+		if What != "overview" {
+			Over.hide
+		}
+		if What == "overview" {
+			Over.fresh On
+			if On.length > 0 {
+				Over.set_screen On
+			}
+			Over.show
+			Over.C.redraw
+		} else if What == "launcher" {
 			Launch.fresh
 			if On.length > 0 {
 				Launch.set_screen On
@@ -703,7 +765,11 @@ object bar : gui.window {
 			close_panels
 			return
 		}
-		if What == "launcher" || What == "keys" || What == "session" {
+		if What == "keyboard" {
+			toggle_keyboard
+			return
+		}
+		if What == "launcher" || What == "keys" || What == "session" || What == "overview" {
 			open_overlay What, On
 			return
 		}
@@ -945,6 +1011,10 @@ object bar : gui.window {
 
 	void act int Kind, int Number {
 		if Kind == WORKSPACE {
+			// (the one left, as it was: its picture for the overview)
+			if First && SnapAt > 0 {
+				snap_shown
+			}
 			// (on this bar's screen)
 			if Screen.length > 0 {
 				cabpatch.run "screen " + Screen
@@ -964,6 +1034,13 @@ object bar : gui.window {
 				}
 				Calendar.show
 			}
+		} else if Kind == OVERVIEW {
+			if First {
+				str On = Screen.copy
+				open_overlay "overview", On
+			} else {
+				Asked = "overview"
+			}
 		} else if Kind == LAUNCHER {
 			if First {
 				str On = Screen.copy
@@ -972,7 +1049,11 @@ object bar : gui.window {
 				Asked = "launcher"
 			}
 		} else if Kind == KEYBOARD {
-			cabpatch.spawn "wvkbd-mobintl"
+			if First {
+				toggle_keyboard
+			} else {
+				Asked = "keyboard"
+			}
 		} else if Kind == BELL || Kind == CONTROL {
 			str What = Kind == BELL ? "bell" : "control"
 			if First {
