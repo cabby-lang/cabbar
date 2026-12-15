@@ -1092,9 +1092,9 @@ bool cabbar_ask const str &What {
 // "charging" (or ""). Asked of nmcli, wpctl and the rest, which can take a
 // while: so `cabbar status` asks them, a line every few seconds, and the
 // bars read its lines as they come, never waiting for them
-str status_line {
+str status_line const str &Wifi {
 	list str Parts
-	Parts.add networks.wifi_name.replace("\t", " ")
+	Parts.add Wifi.replace("\t", " ")
 	Parts.add volume.level.text
 	Parts.add volume.muted ? "muted" : ""
 	Parts.add power.has_battery ? power.battery_percent.text : ""
@@ -1102,13 +1102,42 @@ str status_line {
 	return Parts.join "\t"
 }
 
+// whether each Wi-Fi card is up, as the kernel says it (in /sys: read
+// without starting a program): "wlan0 up", a line each
+str wifi_state {
+	str Out = ""
+	str Net = "/sys/class/net"
+	if !directories.exists(Net) {
+		return Out
+	}
+	directory D = directories.open Net
+	for Name in D.names {
+		str Card = Net + "/" + Name
+		if directories.exists(Card + "/wireless") && files.exists(Card + "/operstate") {
+			Out += Name + " " + files.read(Card + "/operstate").trim + "\n"
+		}
+	}
+	return Out
+}
+
 // `cabbar status`: the line above, at once, then whenever it changes (a
-// look every few seconds), until the bar reading it ends
+// look every few seconds), until the bar reading it ends. The Wi-Fi's name
+// is asked for (of iwgetid or nmcli, programs) only when a Wi-Fi card's
+// gone up or down, and once a minute: the rest's cheap
 void statuses {
 	str Last = ""
 	bool Any = false
+	str WifiWas = "?"
+	str Wifi = ""
+	int Looks = 0
 	while true {
-		str Line = status_line
+		str State = wifi_state
+		if State != WifiWas || Looks % 15 == 0 {
+			Wifi = networks.wifi_name
+			WifiWas = State.copy
+		}
+		Looks++
+		str Line = status_line Wifi
 		if !Any || Line != Last {
 			stdout println Line
 			Last = Line.copy
