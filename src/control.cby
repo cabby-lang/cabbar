@@ -1236,7 +1236,7 @@ object control : gui.window {
 		C.redraw
 	}
 
-	// Settings opens Cabpatch's settings; the others are asked twice
+	// Settings opens Cabsettings (Cabpatch's settings); the others are asked twice
 	void session const str &Name {
 		if Name == "Settings" || Name == "Lock" {
 			Sure = ""
@@ -1244,7 +1244,8 @@ object control : gui.window {
 			if Name == "Lock" {
 				cabpatch.spawn "swaylock -f -c 11111b"
 			} else {
-				cabpatch.spawn "xdg-open \"${XDG_CONFIG_HOME:-$HOME/.config}/cabpatch/config.cby\""
+				// (Cabsettings, if it's here; else config.cby itself, opened)
+				cabpatch.spawn "if command -v cabsettings >/dev/null; then cabsettings; else xdg-open \"${XDG_CONFIG_HOME:-$HOME/.config}/cabpatch/config.cby\"; fi"
 			}
 			return
 		}
