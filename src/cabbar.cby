@@ -184,6 +184,8 @@ object bar : gui.window {
 	catcher Away             // a click away from a popup on this bar's screen
 	str PanelScreen          // where the control centre or the list is open
 	bool ByKeys              // (what's opened now was asked for with a key, as Super+c, not clicked)
+	int LitKind              // what's under the mouse, lit (0: nothing)
+	int LitNumber
 	launcher Launch          // kept, so it shows at once (the first bar's)
 	keyhelp Keys
 	session Leave
@@ -200,6 +202,7 @@ object bar : gui.window {
 		C = add_canvas 0, 0
 		C.on_draw draw
 		C.on_click clicked
+		C.on_mouse_move hovered
 		every time.milliseconds(100), tick
 		Watch.on_line changed
 		// (the first bar is told things to do, too: Super+d's launcher, at
@@ -760,8 +763,37 @@ object bar : gui.window {
 		Zones.add zone{.X = X, .Width = Width, .Kind = Kind, .Number = Number}
 	}
 
+	// whether a part of the bar is under the mouse
+	bool lit int Kind, int Number {
+		return LitKind == Kind && LitNumber == Number && Kind != 0
+	}
+
+	// the mouse moved over the bar (or off it: -1): what's under it lit
+	void hovered {
+		int Kind = 0
+		int Number = 0
+		if C.mouse_x >= 0 && C.mouse_y >= 0 {
+			double X = (double)C.mouse_x
+			for Z in Zones {
+				if X >= Z.X && X < Z.X + Z.Width {
+					Kind = Z.Kind
+					Number = Z.Number
+				}
+			}
+		}
+		if Kind != LitKind || Number != LitNumber {
+			LitKind = Kind
+			LitNumber = Number
+			C.redraw
+		}
+	}
+
 	// an icon button 32 by 28 at X (in an island at the bar's top)
 	void icon_button double X, const str &Icon, int Kind {
+		if lit Kind, 0 {
+			C.set_color BORDER
+			C.fill_round_rectangle X + 2.0, 10, 28, 28, CONTROL_RADIUS
+		}
 		look.icon C, Icon, X + 7.0, 15.0, 18.0, TEXT
 		zone_at X, 32.0, Kind, 0
 		// (for a screen reader: what it is)
@@ -812,8 +844,9 @@ object bar : gui.window {
 				C.set_color ACCENT
 				C.fill_round_rectangle X, 10, 28, 28, CONTROL_RADIUS
 				C.set_color ON_ACCENT
-			} else if States[i] == "mine" {
-				C.set_color BORDER
+			} else if States[i] == "mine" || lit(WORKSPACE, Numbers[i].to_int) {
+				// (under the mouse: a shade lighter)
+				C.set_color lit(WORKSPACE, Numbers[i].to_int) ? TRACK : BORDER
 				C.fill_round_rectangle X, 10, 28, 28, CONTROL_RADIUS
 				C.set_color TEXT
 			} else {
@@ -840,6 +873,10 @@ object bar : gui.window {
 		double ClockWidth = 16.0 + TimeWidth + 8.0 + DayWidth + 16.0
 		double ClockX = (W - ClockWidth) / 2.0
 		look.card_at C, ClockX, Top, ClockWidth, High
+		if lit CLOCK, 0 {
+			C.set_color BORDER
+			C.fill_round_rectangle ClockX + 6.0, 10, ClockWidth - 12.0, 28, CONTROL_RADIUS
+		}
 		C.set_font "Sans Bold 14"
 		C.set_color TEXT
 		C.write ClockX + 16.0, 15.0, Minute
@@ -873,7 +910,7 @@ object bar : gui.window {
 		C.set_color BORDER
 		C.fill_rectangle Gap - 1.0, 16, 1, 16
 		double Sx = Gap + 5.0
-		C.set_color BORDER
+		C.set_color lit(CONTROL, 0) ? TRACK : BORDER
 		C.fill_round_rectangle Sx, 10, StatusWidth, 28, CONTROL_RADIUS
 		look.icon C, OnWifi ? "wifi" : "screen", Sx + 8.0, 16.0, 16.0, TEXT
 		look.icon C, Muted ? "muted" : "volume", Sx + 32.0, 16.0, 16.0, TEXT
