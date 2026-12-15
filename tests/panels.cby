@@ -8,6 +8,9 @@ use local ../src/notices
 use local ../src/control
 use local ../src/keyhelp
 use local ../src/launcher
+use local ../src/overview
+use local ../src/keyboard
+use images
 
 list notice samples const str &Icon {
 	list notice Out
@@ -67,6 +70,59 @@ int main int Argc, str Argv[] {
 			Names.add P.Name.copy
 		}
 		println "found:", Names.join(", ")
+	} else if Which == "overview" {
+		overview O
+		// four workspaces: two seen (pictures drawn here as a screen of
+		// tiled windows would look), one not seen yet, and an empty one
+		list str Apps1 = {"Firefox", "Cabemu"}
+		list str Apps2 = {"Cabrider"}
+		list str Apps3 = {"Cabview", "Thunderbird"}
+		list int Numbers = {1, 2, 3, 4}
+		for i in 4 {
+			ws_card Card
+			Card.Number = Numbers[i]
+			if i == 0 {
+				Card.Apps = Apps1.copy
+			} else if i == 1 {
+				Card.Apps = Apps2.copy
+				Card.Screen = "HEADLESS-1"
+			} else if i == 2 {
+				Card.Apps = Apps3.copy
+			}
+			O.Cards.add Card
+		}
+		for N in 1 to 2 {
+			images.picture P = images.new 400, 225
+			P.fill_with "#11111b"
+			P.set_color "#1e1e2e"
+			P.fill_rectangle 4, 4, 392, 14
+			P.set_color N == 1 ? "#45475a" : "#313244"
+			P.fill_rectangle 6, 24, N == 1 ? 222 : 388, 195
+			if N == 1 {
+				P.set_color "#89b4fa"
+				P.fill_rectangle 6, 24, 222, 3
+				P.set_color "#313244"
+				P.fill_rectangle 234, 24, 160, 95
+				P.fill_rectangle 234, 124, 160, 95
+			} else {
+				P.set_color "#f9e2af"
+				for k in 6 {
+					P.fill_rectangle 20 + (int)k * 60, 40, 40, 34
+				}
+			}
+			overview.round_corners P, 12
+			O.Snaps[N] = P
+		}
+		O.Chosen = 1
+		O.From = 1.0
+		O.Since = 0
+		O.set_size 1280, 720
+		O.run
+		println "went:", O.Went, "chosen:", O.Chosen
+	} else if Which == "keyboard" {
+		osk K
+		K.run
+		println "sent:", K.Sent.join(" ")
 	} else if Which == "keys" {
 		keyhelp K
 		// Cabpatch's own keys, as `cabpatch msg keys` says them

@@ -36,6 +36,8 @@ const double LINE = 1.75        // an icon's lines, at 24 pixels
 str look.icon_path const str &Name {
 	if Name == "overview" {
 		return "M8 6h8v12H8z M4 8v8 M20 8v8"
+	} else if Name == "plus" {
+		return "M12 5v14 M5 12h14"
 	} else if Name == "launcher" {
 		return "M5 5h3v3H5z M10.5 5h3v3h-3z M16 5h3v3h-3z M5 10.5h3v3H5z M10.5 10.5h3v3h-3z M16 10.5h3v3h-3z M5 16h3v3H5z M10.5 16h3v3h-3z M16 16h3v3h-3z"
 	} else if Name == "keyboard" {

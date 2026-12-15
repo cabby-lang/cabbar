@@ -160,6 +160,20 @@ if command -v dbus-daemon >/dev/null; then
 else
 	echo "skip a screen reader (no dbus-daemon)"
 fi
+# the workspaces' carousel: Right twice and Enter, to the empty one at the
+# end; a number, straight there; Escape, nowhere
+out=$(panel overview "pause 400; $(shot overview) key right; wait 200; key right; wait 200; key enter; wait 50;")
+echo "$out" | grep -q "went: 4 chosen: 3" || fail "the carousel: Right, Right, Enter: $out"
+out=$(panel overview "pause 400; key 3; wait 50;")
+echo "$out" | grep -q "went: 3" || fail "the carousel: 3, straight there: $out"
+out=$(panel overview "pause 400; key escape; wait 50;")
+echo "$out" | grep -q "went: 0 chosen: 1" || fail "the carousel: Escape, nowhere: $out"
+echo "ok   the workspaces' carousel: chosen with the keys, a number, and Escape"
+# the on-screen keyboard: Shift then h, a capital; i; Shift then 1, its
+# other character; Ctrl then c; Shift twice (kept held), then h twice
+out=$(panel keyboard "$(shot keyboard) press 1 90 180; press 1 495 130; press 1 611 80; press 1 90 180; press 1 114 30; press 1 72 130; press 1 329 180; press 1 90 180; wait 100; press 1 90 180; press 1 495 130; press 1 495 130; $(shot keyboard-shift)")
+echo "$out" | grep -q "^sent: H i ! ctrl+c H H$" || fail "the on-screen keyboard: what's typed: $out"
+echo "ok   the on-screen keyboard: Shift and Ctrl for the next key, and Shift kept held"
 panel keys "$(shot keys) key s; key c; key r; key e; key e; key n; wait 50; $(shot keys-found)" >/dev/null
 echo "ok   the keys, and searching them"
 line=$(timeout 10 "$CABBAR" status | head -n 1 || true)

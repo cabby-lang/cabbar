@@ -1,0 +1,407 @@
+// overview.cby -- the workspaces, as a carousel: a picture of each, the one
+// you're on in the middle, the others either side, smaller and dimmed. The
+// bar's overview button opens it (and Cabpatch's `tell overview`, bound to
+// a key).
+//
+// Left and Right (or the wheel) bring the next one to the middle; Enter, or
+// a click on the middle one, goes there; a click on another brings it to
+// the middle. 1 to 9 and 0 go straight to that workspace. Escape, or a
+// click away from the cards, closes it. The last card is an empty
+// workspace, the lowest number not in use.
+//
+// The pictures are the bar's: it reads what's on each screen a moment after
+// something changes there (gui.snapshot), so each workspace's is as it was
+// when you last saw it. One not seen since the bar started is shown as a
+// card with its programs' names.
+
+use gui
+use images
+use time
+use local look
+use local cabpatch
+
+const int SNAP_WIDTH = 400      // the pictures read: as wide as the middle card
+const double SIDE_SCALE = 0.7   // the cards either side, this much smaller
+const int SLIDE_MS = 160        // how long a card takes to come to the middle
+
+// a workspace, as a card
+struct ws_card {
+	int Number         // (0: the empty one, at the end)
+	str Screen         // the screen showing it ("": none)
+	list str Apps      // its programs, by name ("Firefox", "Cabemu")
+}
+
+// a program's name as a person says it: "firefox" is Firefox,
+// "org.gnome.Nautilus" is Nautilus
+str overview.app_name const str &Id {
+	// (the desktop's own, as they're written)
+	if Id == "cabrider" {
+		return "CabRider"
+	}
+	list str Parts = Id.split "."
+	long Last = Parts.length - 1
+	str Name = Parts[Last].copy
+	if Name.length == 0 {
+		return Id.copy
+	}
+	return Name[0 to 0].upper + Name[1 to]
+}
+
+// a picture's corners cut round (see-through), Radius pixels
+void overview.round_corners images.picture &P, int Radius {
+	int W = P.width
+	int H = P.height
+	if W < Radius * 2 || H < Radius * 2 {
+		return
+	}
+	P.set_color "transparent"
+	for Y in Radius {
+		for X in Radius {
+			double Dx = (double)(Radius - X) - 0.5
+			double Dy = (double)(Radius - Y) - 0.5
+			if Dx * Dx + Dy * Dy > (double)(Radius * Radius) {
+				P.set_pixel X, Y
+				P.set_pixel W - 1 - X, Y
+				P.set_pixel X, H - 1 - Y
+				P.set_pixel W - 1 - X, H - 1 - Y
+			}
+		}
+	}
+}
+
+object overview : gui.window {
+	gui.canvas C
+	images.picture Snaps[11]   // each workspace's, by its number (1 to 10)
+	list ws_card Cards
+	int Chosen                 // the card in the middle (or coming to it)
+	double From                // where the cards were when Chosen last changed
+	long Moved                 // and when
+	bool Still                 // nothing moves (accessibility): no sliding
+	bool Done
+	long Since
+	int Went                   // the workspace gone to (0: none yet)
+
+	void build {
+		set_title "cabbar-overview"
+		set_panel "all"
+		set_layer "overlay"
+		set_room -1
+		set_keyboard "always"
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_wheel wheeled
+		on_key typed
+		Since = look.now_ms
+	}
+
+	// what's on Screen now, kept as workspace Number's picture
+	void snap int Number, const str &Screen {
+		if Number < 1 || Number > 10 {
+			return
+		}
+		images.picture P = gui.snapshot Screen, SNAP_WIDTH
+		if P.is_empty {
+			return
+		}
+		overview.round_corners P, (int)CARD_RADIUS
+		Snaps[Number] = P
+	}
+
+	// the workspaces as Cabpatch says them, and their programs, afresh;
+	// the one worked on (on the screen On, if it's said) in the middle
+	void fresh const str &On {
+		Done = false
+		Since = look.now_ms
+		Still = cabpatch.accessible
+		Cards.clear
+		list str Lines = cabpatch.workspaces
+		list str Wins = cabpatch.windows
+		int Middle = 0
+		int Highest = 0
+		list int Used
+		for Line in Lines {
+			list str P = Line.split " "
+			if P.length < 4 || !P[0].is_int {
+				continue
+			}
+			ws_card Card
+			Card.Number = P[0].to_int
+			Card.Screen = P[1] == "-" ? "" : P[1].copy
+			for W in Wins {
+				list str Q = W.split " "
+				if Q.length >= 2 && Q[1] == P[0] {
+					Card.Apps.add overview.app_name(Q[0])
+				}
+			}
+			if P[2] == "focused" && (On.length == 0 || P[1] == On) {
+				Middle = (int)Cards.length
+			} else if P[2] == "shown" && P[1] == On {
+				Middle = (int)Cards.length
+			}
+			Used.add Card.Number
+			Cards.add Card
+		}
+		// (and an empty one: the lowest number not in use)
+		for N in 1 to 10 {
+			bool Taken = false
+			for U in Used {
+				if U == N {
+					Taken = true
+				}
+			}
+			if !Taken {
+				ws_card Empty
+				Empty.Number = N
+				Cards.add Empty
+				break
+			}
+		}
+		Chosen = Middle
+		From = (double)Middle
+		Moved = 0
+	}
+
+	// where the cards are now: Chosen, or on the way there
+	double place {
+		double To = (double)Chosen
+		if Still || Moved == 0 {
+			return To
+		}
+		long Ms = look.now_ms - Moved
+		if Ms >= SLIDE_MS {
+			return To
+		}
+		double T = (double)Ms / (double)SLIDE_MS
+		double Eased = 1.0 - (1.0 - T) * (1.0 - T) * (1.0 - T)
+		return From + (To - From) * Eased
+	}
+
+	void choose int I {
+		if I < 0 || I >= (int)Cards.length || I == Chosen {
+			return
+		}
+		From = place
+		Chosen = I
+		Moved = look.now_ms
+		C.redraw
+		if !Still {
+			after time.milliseconds(16), step
+		}
+	}
+
+	// a frame of a card sliding to the middle
+	void step {
+		C.redraw
+		if look.now_ms - Moved < SLIDE_MS {
+			after time.milliseconds(16), step
+		}
+	}
+
+	// the middle card's size
+	double card_width {
+		double W = (double)SNAP_WIDTH
+		double Most = (double)C.width * 0.4
+		return W < Most ? W : Most
+	}
+
+	double card_height {
+		// (the screen's shape)
+		return card_width * (double)C.height / (double)C.width
+	}
+
+	// card I's middle across, and how big it is (1: the middle's size), with
+	// the cards at Place
+	double card_x int I, double Place, double &Scale {
+		double D = (double)I - Place
+		double Away = D < 0.0 ? 0.0 - D : D
+		Scale = Away >= 1.0 ? SIDE_SCALE : 1.0 - (1.0 - SIDE_SCALE) * Away
+		double Step = card_width * (1.0 + SIDE_SCALE) / 2.0 + 28.0
+		double Beyond = card_width * SIDE_SCALE + 28.0
+		double X = (double)C.width / 2.0
+		if Away <= 1.0 {
+			return X + D * Step
+		}
+		double Sign = D < 0.0 ? -1.0 : 1.0
+		return X + Sign * (Step + (Away - 1.0) * Beyond)
+	}
+
+	double cards_top {
+		return ((double)C.height - card_height) / 2.0 - 16.0
+	}
+
+	// the card at X, Y (-1: none)
+	int card_at double X, double Y {
+		double Place = place
+		for i in Cards.length {
+			double Scale = 1.0
+			double Mid = card_x((int)i, Place, Scale)
+			double Wd = card_width * Scale
+			double Ht = card_height * Scale
+			double Top = cards_top + (card_height - Ht) / 2.0
+			if X >= Mid - Wd / 2.0 && X < Mid + Wd / 2.0 && Y >= Top && Y < Top + Ht + 40.0 {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	void draw {
+		C.fill_with "#0b0b12d9"
+		if Cards.length == 0 {
+			return
+		}
+		double Place = place
+		double Top = cards_top
+		// (the middle one last, over its neighbours)
+		list int Order
+		for i in Cards.length {
+			if (int)i != Chosen {
+				Order.add (int)i
+			}
+		}
+		Order.add Chosen
+		for I in Order {
+			double Scale = 1.0
+			double Mid = card_x I, Place, Scale
+			double Wd = card_width * Scale
+			double Ht = card_height * Scale
+			if Mid + Wd / 2.0 < 0.0 || Mid - Wd / 2.0 > (double)C.width {
+				continue
+			}
+			double X = Mid - Wd / 2.0
+			double Y = Top + (card_height - Ht) / 2.0
+			draw_card I, X, Y, Wd, Ht, I == Chosen
+		}
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		double Across = (double)C.width / 2.0
+		double Below = Top + card_height + 70.0
+		look.write_centered C, Across, Below, "Left, Right  choose     Enter  go there     1-9  that one     Esc  close"
+		C.focus_part Chosen
+	}
+
+	void draw_card int I, double X, double Y, double W, double H, bool Middle {
+		int N = Cards[I].Number
+		bool Pictured = !Snaps[N].is_empty && (Cards[I].Apps.length > 0 || Cards[I].Screen.length > 0)
+		if Pictured {
+			C.picture_scaled X, Y, W, H, Snaps[N]
+			C.set_color Middle ? ACCENT : BORDER
+			C.set_line_width Middle ? 3.0 : 1.5
+			C.round_rectangle X, Y, W, H, CARD_RADIUS
+		} else {
+			look.card_edged C, X, Y, W, H, Middle ? ACCENT.copy : BORDER.copy
+			if Cards[I].Apps.length == 0 {
+				look.icon C, "plus", X + W / 2.0 - 16.0, Y + H / 2.0 - 26.0, 32.0, SUBTEXT
+				C.set_font "Sans 13"
+				C.set_color SUBTEXT
+				look.write_centered C, X + W / 2.0, Y + H / 2.0 + 14.0, "An empty one"
+			} else {
+				// (not seen since the bar started: its programs, a line each)
+				C.set_font "Sans 13"
+				C.set_color TEXT
+				double Line = Y + H / 2.0 - 10.0 * (double)Cards[I].Apps.length
+				for A in Cards[I].Apps {
+					str Fits = look.fitted C, A, W - 24.0
+					look.write_centered C, X + W / 2.0, Line, Fits
+					Line += 20.0
+				}
+			}
+		}
+		if !Middle {
+			// (dimmed, either side)
+			C.set_color "#11111b73"
+			C.fill_round_rectangle X, Y, W, H, CARD_RADIUS
+		}
+		// under it: its number, and its programs
+		str Name = N.text
+		str Apps = ""
+		for A in Cards[I].Apps {
+			Apps = Apps.length == 0 ? A.copy : Apps + ", " + A
+		}
+		C.set_font Middle ? "Sans Bold 14" : "Sans Bold 12"
+		C.set_color Middle ? TEXT : SUBTEXT
+		look.write_centered C, X + W / 2.0, Y + H + 12.0, Name
+		if Apps.length > 0 {
+			C.set_font Middle ? "Sans 12" : "Sans 11"
+			C.set_color SUBTEXT
+			str Fits = look.fitted C, Apps, W
+			look.write_centered C, X + W / 2.0, Y + H + 32.0, Fits
+		}
+		// (for a screen reader: each a button)
+		str Said = Cards[I].Apps.length == 0 ? "An empty workspace, " + Name : "Workspace " + Name
+		int Part = C.part "button", Said, X, Y, W, H
+		if Apps.length > 0 {
+			C.part_detail Part, Apps
+		}
+	}
+
+	// to card I's workspace, on the screen showing it (or the one this is on)
+	void go int I {
+		if Done || I < 0 || I >= (int)Cards.length {
+			return
+		}
+		Done = true
+		int N = Cards[I].Number
+		Went = N
+		hide
+		if Cards[I].Screen.length > 0 {
+			cabpatch.run "screen " + Cards[I].Screen
+		}
+		cabpatch.workspace N
+	}
+
+	void typed {
+		if Done || !look.settled(Since) {
+			return
+		}
+		str K = key
+		if K == "escape" {
+			hide
+		} else if K == "enter" || K == "space" || K == " " {
+			go Chosen
+		} else if K == "left" || K == "shift+tab" {
+			choose Chosen - 1
+		} else if K == "right" || K == "tab" {
+			choose Chosen + 1
+		} else if K == "home" {
+			choose 0
+		} else if K == "end" {
+			choose (int)Cards.length - 1
+		} else if K.length == 1 && K.is_int {
+			int N = K == "0" ? 10 : K.to_int
+			for i in Cards.length {
+				if Cards[i].Number == N {
+					go (int)i
+					return
+				}
+			}
+			// (one with nothing on it, not shown: gone to all the same)
+			Done = true
+			Went = N
+			hide
+			cabpatch.workspace N
+		}
+	}
+
+	void wheeled {
+		double Steps = C.wheel_steps
+		if Steps > 0.0 {
+			choose Chosen - 1
+		} else if Steps < 0.0 {
+			choose Chosen + 1
+		}
+	}
+
+	void clicked {
+		int I = card_at((double)C.mouse_x, (double)C.mouse_y)
+		if I < 0 {
+			hide
+		} else if I == Chosen {
+			go I
+		} else {
+			choose I
+		}
+	}
+}
