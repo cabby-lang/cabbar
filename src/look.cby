@@ -180,8 +180,11 @@ void look.card_edged gui.canvas &C, double X, double Y, double Width, double Hei
 	// (filled, the edge's color and then the card's inside it, on whole
 	// pixels: an outline drawn as a line showed breaks round the corners;
 	// a lit edge, two pixels, a plain one, one)
-	double Wide = Edge == BORDER ? 1.0 : 2.0
-	C.set_color Edge
+	// (the look's cards off, one window: no card lit, the window's tile
+	// shows which has the keys)
+	str Line = look.cards ? Edge.copy : BORDER.copy
+	double Wide = Line == BORDER ? 1.0 : 2.0
+	C.set_color Line
 	C.fill_round_rectangle X, Y, Width, Height, look.card_radius
 	C.set_color CARD
 	C.fill_round_rectangle X + Wide, Y + Wide, Width - 2.0 * Wide, Height - 2.0 * Wide, look.card_radius - Wide
