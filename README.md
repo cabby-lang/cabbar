@@ -9,7 +9,7 @@ drawn in lines of one weight.
 
 ## Building
 
-Cabby 1.92.0 or newer (its gui windows as panels, which change size
+Cabby 1.93.0 or newer (its gui windows as panels, which change size
 while they show, SVG icons, screens read and keys typed), with SDL 3:
 
 ```

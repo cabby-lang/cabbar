@@ -368,10 +368,10 @@ object launcher : gui.window {
 		double Y = top
 		// the search card
 		C.set_color CARD
-		C.fill_round_rectangle X, Y, 380, 52, CARD_RADIUS
+		C.fill_round_rectangle X, Y, 380, 52, look.card_radius
 		C.set_color ACCENT
 		C.set_line_width 1.0
-		C.round_rectangle X + 0.5, Y + 0.5, 379, 51, CARD_RADIUS
+		C.round_rectangle X + 0.5, Y + 0.5, 379, 51, look.card_radius
 		look.icon C, "search", X + 16.0, Y + 17.0, 18.0, SUBTEXT
 		// (for a screen reader: the search, and each program found)
 		int Search = C.part "entry", "Search programs", X, Y, 380.0, 52.0
@@ -393,9 +393,9 @@ object launcher : gui.window {
 			C.part_detail Card, Found[i].What
 			C.part_selected Card, Is
 			C.set_color CARD
-			C.fill_round_rectangle X, At, 380, 52, CARD_RADIUS
+			C.fill_round_rectangle X, At, 380, 52, look.card_radius
 			C.set_color Is ? ACCENT : BORDER
-			C.round_rectangle X + 0.5, At + 0.5, 379, 51, CARD_RADIUS
+			C.round_rectangle X + 0.5, At + 0.5, 379, 51, look.card_radius
 			int Pic = picture_of Found[i].Icon
 			if !Told {
 				str Shown = Pic >= 0 ? "picture " + Pic.text + " (" + Pictures[Pic].width.text + "x" + Pictures[Pic].height.text + ")" : "its letter (no picture for '" + Found[i].Icon + "')"
@@ -408,7 +408,7 @@ object launcher : gui.window {
 				C.picture Px, Py, Pictures[Pic]
 			} else {
 				C.set_color BORDER
-				C.fill_round_rectangle X + 14.0, At + 10.0, 32, 32, CONTROL_RADIUS
+				C.fill_round_rectangle X + 14.0, At + 10.0, 32, 32, look.control_radius
 				C.set_color SUBTEXT
 				C.set_font "Sans Bold 13"
 				str Letter = Found[i].Name[0 to 0].upper

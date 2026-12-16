@@ -160,7 +160,7 @@ object osk : gui.window {
 			bool Special = T.length > 1 && T != "space"
 			str Fill = Lit ? ACCENT.copy : (Special ? FIELD.copy : BORDER.copy)
 			C.set_color Fill
-			C.fill_round_rectangle Keys[K].X, Keys[K].Y, Keys[K].Width, KEY_HEIGHT, CONTROL_RADIUS
+			C.fill_round_rectangle Keys[K].X, Keys[K].Y, Keys[K].Width, KEY_HEIGHT, look.control_radius
 			if is_modifier(T) && Locked.contains(T) {
 				// (kept held: a line under it)
 				C.set_color ON_ACCENT

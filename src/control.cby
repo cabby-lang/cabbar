@@ -374,7 +374,7 @@ object control : gui.window {
 			str NowPlaying = (Title.length > 0 ? Title : "Nothing playing") + (Artist.length > 0 ? ", by " + Artist : "")
 			mark "text", "Now playing", NowPlaying + " (" + Player + ")", 0.0, Y, W - 130.0, 76.0, ""
 			C.set_color BORDER
-			C.fill_round_rectangle 14.0, Y + 14.0, 48.0, 48.0, CONTROL_RADIUS
+			C.fill_round_rectangle 14.0, Y + 14.0, 48.0, 48.0, look.control_radius
 			look.icon C, "music", 28.0, Y + 28.0, 20.0, SUBTEXT
 			C.set_font "Sans Bold 13"
 			C.set_color TEXT
@@ -460,7 +460,7 @@ object control : gui.window {
 			bool Asking = Sure == Names[i]
 			if Asking {
 				C.set_color DANGER
-				C.fill_round_rectangle X, Y, ButtonW, 48.0, CARD_RADIUS
+				C.fill_round_rectangle X, Y, ButtonW, 48.0, look.card_radius
 			} else {
 				look.card_at C, X, Y, ButtonW, 48.0
 			}
@@ -502,7 +502,7 @@ object control : gui.window {
 			bool Asking = Sure == Names[i]
 			if Asking {
 				C.set_color DANGER
-				C.fill_round_rectangle X, Y, ButtonW, 48.0, CARD_RADIUS
+				C.fill_round_rectangle X, Y, ButtonW, 48.0, look.card_radius
 			} else {
 				look.card_at C, X, Y, ButtonW, 48.0
 			}
@@ -535,7 +535,7 @@ object control : gui.window {
 	void draw_tile double X, double Y, double W, const str &Icon, const str &Name, const str &State, bool On, const str &Does {
 		if On {
 			C.set_color ACCENT
-			C.fill_round_rectangle X, Y, W, (double)TILE_HIGH, CARD_RADIUS
+			C.fill_round_rectangle X, Y, W, (double)TILE_HIGH, look.card_radius
 		} else {
 			look.card_at C, X, Y, W, (double)TILE_HIGH
 		}
@@ -938,7 +938,7 @@ object control : gui.window {
 			bool Here = RowOn[i]
 			if Here {
 				C.set_color BORDER
-				C.fill_round_rectangle 8.0, Y + 2.0, W - 16.0, (double)ROW_HIGH - 4.0, CONTROL_RADIUS
+				C.fill_round_rectangle 8.0, Y + 2.0, W - 16.0, (double)ROW_HIGH - 4.0, look.control_radius
 			}
 			look.icon C, RowIcon[i], 18.0, Y + 14.0, 20.0, Here ? ACCENT : TEXT
 			C.set_font Here ? "Sans Bold 13" : "Sans 13"
@@ -963,10 +963,10 @@ object control : gui.window {
 			C.set_color SUBTEXT
 			C.write 16.0, Y, look.fitted(C, "The password for " + Asking, W - 32.0)
 			C.set_color FIELD
-			C.fill_round_rectangle 16.0, Y + 22.0, W - 32.0 - 96.0, 36.0, CONTROL_RADIUS
+			C.fill_round_rectangle 16.0, Y + 22.0, W - 32.0 - 96.0, 36.0, look.control_radius
 			C.set_color ACCENT
 			C.set_line_width 1.0
-			C.round_rectangle 16.5, Y + 22.5, W - 33.0 - 96.0, 35.0, CONTROL_RADIUS
+			C.round_rectangle 16.5, Y + 22.5, W - 33.0 - 96.0, 35.0, look.control_radius
 			C.set_font "Sans 14"
 			C.set_color TEXT
 			str Dots = ""

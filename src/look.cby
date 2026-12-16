@@ -6,30 +6,54 @@
 use gui
 use time
 
-// ---- colors (Catppuccin Mocha's), as constants every file that uses look has
+// ---- colors: the look's (Cabby's gui.look), by name, so they're whatever
+// the desktop's look says (Cabpatch's Cabby style: Catppuccin Mocha's; its
+// minimal style: plain), and change as it does
 
-const str DESKTOP = "#11111b"
-const str CARD = "#1e1e2e"
-const str BORDER = "#313244"     // a card's edge, and a control under the pointer
-const str TRACK = "#45475a"      // a slider's track, a switch that's off
-const str FIELD = "#181825"      // a box to type in, inside a card
-const str TEXT = "#cdd6f4"
-const str SUBTEXT = "#a6adc8"
-const str FAINT = "#6c7086"      // what can't be used now: Forward with nowhere to go
-const str ACCENT = "#89b4fa"     // the one accent: what's chosen, what's on
-const str ON_ACCENT = "#11111b"  // text and icons on it
-const str GOOD = "#a6e3a1"
-const str NEEDS_YOU = "#fab387"
-const str DANGER = "#f38ba8"
-const str WARM = "#f9e2af"
+const str DESKTOP = "@background"
+const str CARD = "@card"
+const str BORDER = "@border"     // a card's edge, and a control under the pointer
+const str TRACK = "@track"      // a slider's track, a switch that's off
+const str FIELD = "@field"      // a box to type in, inside a card
+const str TEXT = "@text"
+const str SUBTEXT = "@subtext"
+const str FAINT = "@faint"      // what can't be used now: Forward with nowhere to go
+const str ACCENT = "@accent"     // the one accent: what's chosen, what's on
+const str ON_ACCENT = "@on_accent"  // text and icons on it
+const str GOOD = "@good"
+const str NEEDS_YOU = "@needs_you"
+const str DANGER = "@danger"
+const str WARM = "@warm"
 
 // ---- sizes: an 8 pixel grid
 
 const int BAR_HEIGHT = 48       // the bar's panel: its islands are 40 high, 4 from its top
 const int ISLAND_HEIGHT = 40
-const double CARD_RADIUS = 12.0
-const double CONTROL_RADIUS = 8.0
 const double LINE = 1.75        // an icon's lines, at 24 pixels
+
+// ---- the look's sizes: its cards' corners, a control's, the gap between
+// cards, and whether a window's parts are cards apart at all (Cabpatch's
+// minimal style: one window, square, its parts with lines between)
+
+double look.card_radius {
+	return gui.look_value("card_radius").to_double
+}
+
+double look.control_radius {
+	return gui.look_value("radius").to_double
+}
+
+double look.gap {
+	return gui.look_value("gap").to_double
+}
+
+int look.gap_px {
+	return gui.look_value("gap").to_int
+}
+
+bool look.cards {
+	return gui.look_value("cards") != "0"
+}
 
 // ---- icons: SVG path data on a 24 pixel square
 
@@ -158,9 +182,9 @@ void look.card_edged gui.canvas &C, double X, double Y, double Width, double Hei
 	// a lit edge, two pixels, a plain one, one)
 	double Wide = Edge == BORDER ? 1.0 : 2.0
 	C.set_color Edge
-	C.fill_round_rectangle X, Y, Width, Height, CARD_RADIUS
+	C.fill_round_rectangle X, Y, Width, Height, look.card_radius
 	C.set_color CARD
-	C.fill_round_rectangle X + Wide, Y + Wide, Width - 2.0 * Wide, Height - 2.0 * Wide, CARD_RADIUS - Wide
+	C.fill_round_rectangle X + Wide, Y + Wide, Width - 2.0 * Wide, Height - 2.0 * Wide, look.card_radius - Wide
 }
 
 // text with its middle at X (and its top at Y)
@@ -171,7 +195,7 @@ void look.write_centered gui.canvas &C, double X, double Y, const str &Text {
 // a button with words on it, Width wide and 32 high: Fill behind, Ink the words
 void look.button gui.canvas &C, double X, double Y, double Width, const str &Words, const str &Fill, const str &Ink {
 	C.set_color Fill
-	C.fill_round_rectangle X, Y, Width, 32.0, CONTROL_RADIUS
+	C.fill_round_rectangle X, Y, Width, 32.0, look.control_radius
 	C.set_color Ink
 	look.write_centered C, X + Width / 2.0, Y + 8.0, Words
 }
