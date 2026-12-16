@@ -12,6 +12,8 @@
 #
 #   tests/run.sh ./cabbar [where-to-put-the-pictures]
 set -eu
+# (the Cabby style's look, whatever this computer's is: tests/look)
+export CABBY_LOOK="$(cd "$(dirname "$0")" && pwd)/look"
 
 CABBAR=${1:-./cabbar}
 case $CABBAR in /*) ;; *) CABBAR=$PWD/$CABBAR ;; esac

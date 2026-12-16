@@ -858,7 +858,7 @@ object bar : gui.window {
 	void icon_button double X, const str &Icon, int Kind {
 		if lit Kind, 0 {
 			C.set_color BORDER
-			C.fill_round_rectangle X + 2.0, 10, 28, 28, CONTROL_RADIUS
+			C.fill_round_rectangle X + 2.0, 10, 28, 28, look.control_radius
 		}
 		look.icon C, Icon, X + 7.0, 15.0, 18.0, TEXT
 		zone_at X, 32.0, Kind, 0
@@ -908,12 +908,12 @@ object bar : gui.window {
 		for i in Numbers.length {
 			if States[i] == "focused" {
 				C.set_color ACCENT
-				C.fill_round_rectangle X, 10, 28, 28, CONTROL_RADIUS
+				C.fill_round_rectangle X, 10, 28, 28, look.control_radius
 				C.set_color ON_ACCENT
 			} else if States[i] == "mine" || lit(WORKSPACE, Numbers[i].to_int) {
 				// (under the mouse: a shade lighter)
 				C.set_color lit(WORKSPACE, Numbers[i].to_int) ? TRACK : BORDER
-				C.fill_round_rectangle X, 10, 28, 28, CONTROL_RADIUS
+				C.fill_round_rectangle X, 10, 28, 28, look.control_radius
 				C.set_color TEXT
 			} else {
 				C.set_color States[i] == "hidden" ? SUBTEXT : TEXT
@@ -941,7 +941,7 @@ object bar : gui.window {
 		look.card_at C, ClockX, Top, ClockWidth, High
 		if lit CLOCK, 0 {
 			C.set_color BORDER
-			C.fill_round_rectangle ClockX + 6.0, 10, ClockWidth - 12.0, 28, CONTROL_RADIUS
+			C.fill_round_rectangle ClockX + 6.0, 10, ClockWidth - 12.0, 28, look.control_radius
 		}
 		C.set_font "Sans Bold 14"
 		C.set_color TEXT
@@ -977,7 +977,7 @@ object bar : gui.window {
 		C.fill_rectangle Gap - 1.0, 16, 1, 16
 		double Sx = Gap + 5.0
 		C.set_color lit(CONTROL, 0) ? TRACK : BORDER
-		C.fill_round_rectangle Sx, 10, StatusWidth, 28, CONTROL_RADIUS
+		C.fill_round_rectangle Sx, 10, StatusWidth, 28, look.control_radius
 		look.icon C, OnWifi ? "wifi" : "screen", Sx + 8.0, 16.0, 16.0, TEXT
 		look.icon C, Muted ? "muted" : "volume", Sx + 32.0, 16.0, 16.0, TEXT
 		if Battery.length > 0 {

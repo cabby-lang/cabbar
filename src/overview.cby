@@ -105,7 +105,7 @@ object overview : gui.window {
 		if P.is_empty {
 			return
 		}
-		overview.round_corners P, (int)CARD_RADIUS
+		overview.round_corners P, (int)look.card_radius
 		Snaps[Number] = P
 	}
 
@@ -248,7 +248,7 @@ object overview : gui.window {
 	}
 
 	void draw {
-		C.fill_with "#0b0b12d9"
+		C.fill_with "@background/85"
 		if Cards.length == 0 {
 			return
 		}
@@ -289,7 +289,7 @@ object overview : gui.window {
 			C.picture_scaled X, Y, W, H, Snaps[N]
 			C.set_color Middle ? ACCENT : BORDER
 			C.set_line_width Middle ? 3.0 : 1.5
-			C.round_rectangle X, Y, W, H, CARD_RADIUS
+			C.round_rectangle X, Y, W, H, look.card_radius
 		} else {
 			look.card_edged C, X, Y, W, H, Middle ? ACCENT.copy : BORDER.copy
 			if Cards[I].Apps.length == 0 {
@@ -311,8 +311,8 @@ object overview : gui.window {
 		}
 		if !Middle {
 			// (dimmed, either side)
-			C.set_color "#11111b73"
-			C.fill_round_rectangle X, Y, W, H, CARD_RADIUS
+			C.set_color "@background/45"
+			C.fill_round_rectangle X, Y, W, H, look.card_radius
 		}
 		// under it: its number, and its programs
 		str Name = N.text
