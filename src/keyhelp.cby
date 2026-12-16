@@ -3,9 +3,10 @@
 // Super+slash); it asks Cabpatch for the keys each time, so what you've
 // bound in config.cby is here too.
 //
-// Typing finds a key by what it does or by its keys; Enter does what the
-// lit one does, as if its keys were pressed; Escape, or a click outside,
-// closes it.
+// Its search is where the launcher's is, with a dozen keys or so under it,
+// scrolled for the rest (the wheel, or Up and Down). Typing finds a key by
+// what it does or by its keys; Enter does what the lit one does, as if its
+// keys were pressed; Escape, or a click outside, closes it.
 
 use gui
 use local look
@@ -13,6 +14,7 @@ use local cabpatch
 
 const int HELP_WIDTH = 560
 const int HELP_ROW = 34
+const double HEADING = 30.0
 
 // a key, or keys done alike (Super+1 to Super+9), and what it does
 struct binding {
@@ -180,7 +182,7 @@ object keyhelp : gui.window {
 	str Typed
 	int Chosen
 	list str Lines             // Cabpatch's, if they're given (else asked for)
-	double Offset              // scrolled down, when it's taller than the screen
+	double Offset              // the keys scrolled down, when there are more than fit
 	bool Done                // acted on (a program started): once a showing
 	long Since               // when it was shown
 
@@ -219,6 +221,7 @@ object keyhelp : gui.window {
 	void find {
 		Shown.clear
 		Chosen = 0
+		Offset = 0.0
 		str Look = Typed.lower
 		for B in All {
 			str Keys = B.Keys.join(" ").lower
@@ -238,31 +241,50 @@ object keyhelp : gui.window {
 		return ((double)C.width - (double)HELP_WIDTH) / 2.0
 	}
 
-	// how high it all is: the search, and a card for each group with rows
-	double tall {
-		double H = 52.0
-		for G in groups {
-			int N = 0
-			for B in Shown {
-				if B.Group == G {
-					N++
-				}
-			}
-			if N > 0 {
-				H += 8.0 + 36.0 + (double)(N * HELP_ROW) + 8.0
+	// the search where the launcher's is (and the login screen's), and the
+	// keys under it in one card as tall as the launcher's seven programs,
+	// scrolled for the rest
+	double top {
+		double T = (double)C.height / 2.0 - 240.0
+		return T > 24.0 ? T : 24.0
+	}
+
+	// the card's height, and what's seen inside it (less 8 at the top and bottom)
+	double list_height {
+		double Room = (double)C.height - top - 60.0 - 24.0
+		return Room < 412.0 ? Room : 412.0
+	}
+
+	double inside {
+		return list_height - 16.0
+	}
+
+	// the rows in a group
+	int count_of const str &G {
+		int N = 0
+		for B in Shown {
+			if B.Group == G {
+				N++
 			}
 		}
-		return H
+		return N
 	}
 
-	double top {
-		double T = ((double)C.height - tall) / 2.0
-		return T < 24.0 ? 24.0 - Offset : T
+	// how high the groups are, with their headings
+	double tall {
+		double H = 0.0
+		for G in groups {
+			int N = count_of G
+			if N > 0 {
+				H += HEADING + (double)(N * HELP_ROW) + 8.0
+			}
+		}
+		return H > 8.0 ? H - 8.0 : 0.0
 	}
 
-	// the most it scrolls: as far as its bottom showing, 24 from the screen's
+	// the most it scrolls: as far as its last row showing
 	double most_offset {
-		double Over = tall + 48.0 - (double)C.height
+		double Over = tall - inside
 		return Over > 0.0 ? Over : 0.0
 	}
 
@@ -270,41 +292,36 @@ object keyhelp : gui.window {
 		Offset = To < 0.0 ? 0.0 : (To > most_offset ? most_offset : To)
 	}
 
-	// where the Nth row drawn is, from the top of it all
+	// where the Nth row drawn is, from the top of the groups
 	double row_y int N {
-		double At = 60.0
+		double At = 0.0
 		int Row = 0
 		for G in groups {
-			int Count = 0
-			for B in Shown {
-				if B.Group == G {
-					Count++
-				}
-			}
+			int Count = count_of G
 			if Count == 0 {
 				continue
 			}
 			if N < Row + Count {
-				return At + 36.0 + (double)((N - Row) * HELP_ROW)
+				return At + HEADING + (double)((N - Row) * HELP_ROW)
 			}
 			Row += Count
-			At += 36.0 + (double)(Count * HELP_ROW) + 16.0
+			At += HEADING + (double)(Count * HELP_ROW) + 8.0
 		}
 		return At
 	}
 
-	// scrolled so the lit row shows
+	// scrolled so the lit row shows (the first of a group with its heading)
 	void show_chosen {
-		double Y = top + row_y(Chosen)
-		if Y < 24.0 {
-			scroll_to Offset - (24.0 - Y)
-		} else if Y + (double)HELP_ROW > (double)C.height - 24.0 {
-			scroll_to Offset + (Y + (double)HELP_ROW - (double)C.height + 24.0)
+		double Y = row_y Chosen
+		if Y < Offset + HEADING {
+			scroll_to Y - HEADING
+		} else if Y + (double)HELP_ROW > Offset + inside {
+			scroll_to Y + (double)HELP_ROW - inside
 		}
 	}
 
 	void wheeled {
-		scroll_to Offset - C.wheel_steps * 60.0
+		scroll_to Offset - C.wheel_steps * (double)(HELP_ROW * 3)
 		C.redraw
 	}
 
@@ -320,61 +337,82 @@ object keyhelp : gui.window {
 		C.set_line_width 1.0
 		C.round_rectangle X + 0.5, Y + 0.5, W - 1.0, 51, look.card_radius
 		look.icon C, "keyboard", X + 16.0, Y + 17.0, 18.0, SUBTEXT
-		// (for a screen reader: the search, then each key as an item)
+		// (for a screen reader: the search, then each key seen as an item)
 		int Search = C.part "entry", "Search the keys", X, Y, W, 52.0
 		C.part_detail Search, Typed.length > 0 ? Typed : "nothing typed"
 		int Lit = -1
 		C.set_font "Sans 15"
 		if Typed.length == 0 {
 			C.set_color SUBTEXT
-			C.write X + 46.0, Y + 15.0, "Search the keys"
+			C.write X + 46.0, Y + 16.0, "Search the keys"
 		} else {
 			C.set_color TEXT
-			C.write X + 46.0, Y + 15.0, Typed
-			C.fill_rectangle X + 47.0 + C.text_width(Typed), Y + 14.0, 2, 22
+			C.write X + 46.0, Y + 16.0, Typed
+			C.fill_rectangle X + 47.0 + C.text_width(Typed), Y + 15.0, 2, 22
 		}
-		double At = Y + 60.0
+		double Ly = Y + 60.0
+		double Lh = list_height
+		if Shown.length == 0 {
+			look.card_at C, X, Ly, W, 52.0
+			C.set_font "Sans 13"
+			C.set_color SUBTEXT
+			str Nothing = All.length == 0 ? "Cabpatch didn't answer: is it running?" : "No keys do that"
+			look.write_centered C, X + W / 2.0, Ly + 17.0, Nothing
+			C.part "text", Nothing, X, Ly, W, 52.0
+			C.focus_part 0
+			return
+		}
+		double Seen = inside
+		// (only as tall as it needs, if they all fit)
+		if tall < Seen {
+			Seen = tall
+			Lh = tall + 16.0
+		}
+		look.card_at C, X, Ly, W, Lh
+		double Top = Ly + 8.0
+		C.clip X, Top, W, Seen
+		double At = Top - Offset
 		int Row = 0
 		for G in groups {
-			int N = 0
-			for B in Shown {
-				if B.Group == G {
-					N++
-				}
-			}
+			int N = count_of G
 			if N == 0 {
 				continue
 			}
-			double H = 36.0 + (double)(N * HELP_ROW) + 8.0
-			look.card_at C, X, At, W, H
 			C.set_font "Sans Bold 11"
 			C.set_color SUBTEXT
-			C.write X + 16.0, At + 12.0, G.upper
-			C.part "heading", G, X, At, W, 36.0
-			double RowY = At + 36.0
+			C.write X + 16.0, At + 10.0, G.upper
+			if At >= Top - 1.0 && At + HEADING <= Top + Seen + 1.0 {
+				C.part "heading", G, X, At, W, HEADING
+			}
+			double RowY = At + HEADING
 			for i in Shown.length {
 				if Shown[i].Group != G {
 					continue
 				}
-				draw_row Row, X + 8.0, RowY, W - 16.0, i
-				int Item = C.part "item", Shown[i].What, X + 8.0, RowY, W - 16.0, (double)HELP_ROW
-				C.part_detail Item, Shown[i].Keys.join("+")
-				C.part_selected Item, Row == Chosen
-				if Row == Chosen {
-					Lit = Item
+				if RowY + (double)HELP_ROW > Top && RowY < Top + Seen {
+					draw_row Row, X + 8.0, RowY, W - 16.0, i
+				}
+				// (a part for each row seen whole)
+				if RowY >= Top - 1.0 && RowY + (double)HELP_ROW <= Top + Seen + 1.0 {
+					int Item = C.part "item", Shown[i].What, X + 8.0, RowY, W - 16.0, (double)HELP_ROW
+					C.part_detail Item, Shown[i].Keys.join("+")
+					C.part_selected Item, Row == Chosen
+					if Row == Chosen {
+						Lit = Item
+					}
 				}
 				RowY += (double)HELP_ROW
 				Row++
 			}
-			At += H + 8.0
+			At = RowY + 8.0
 		}
-		if Shown.length == 0 {
-			look.card_at C, X, At, W, 52.0
-			C.set_font "Sans 13"
-			C.set_color SUBTEXT
-			str Nothing = All.length == 0 ? "Cabpatch didn't answer: is it running?" : "No keys do that"
-			look.write_centered C, X + W / 2.0, At + 17.0, Nothing
-			C.part "text", Nothing, X, At, W, 52.0
+		C.unclip
+		// how far down it's scrolled, if there's more than is seen
+		if most_offset > 0.0 {
+			double Bar = Seen * Seen / tall
+			double BarY = Top + (Seen - Bar) * Offset / most_offset
+			C.set_color TRACK
+			C.fill_round_rectangle X + W - 7.0, BarY, 3.0, Bar, 1.5
 		}
 		C.focus_part Lit >= 0 ? Lit : 0
 	}
@@ -475,37 +513,29 @@ object keyhelp : gui.window {
 	void clicked {
 		double X = (double)C.mouse_x - left
 		double Y = (double)C.mouse_y
-		if X < 0.0 || X >= (double)HELP_WIDTH || Y < top || Y > top + tall {
+		double Ly = top + 60.0
+		double Lh = tall + 16.0 < list_height ? tall + 16.0 : list_height
+		bool InSearch = Y >= top && Y < top + 52.0
+		bool InList = Y >= Ly && Y < Ly + Lh
+		if X < 0.0 || X >= (double)HELP_WIDTH || !InSearch && !InList {
 			close
 			return
 		}
+		if !InList || Y < Ly + 8.0 || Y >= Ly + Lh - 8.0 {
+			return
+		}
 		// which row: walked as drawn
-		double At = top + 60.0
-		int Row = 0
-		for G in groups {
-			int N = 0
-			for B in Shown {
-				if B.Group == G {
-					N++
+		double Inside = Y - Ly - 8.0 + Offset
+		for Row in Shown.length {
+			double RowY = row_y((int)Row)
+			if Inside >= RowY && Inside < RowY + (double)HELP_ROW {
+				Chosen = (int)Row
+				C.redraw
+				if C.clicks == 2 {
+					run_chosen
 				}
+				return
 			}
-			if N == 0 {
-				continue
-			}
-			double RowY = At + 36.0
-			for i in N {
-				if Y >= RowY && Y < RowY + (double)HELP_ROW {
-					Chosen = Row
-					C.redraw
-					if C.clicks == 2 {
-						run_chosen
-					}
-					return
-				}
-				RowY += (double)HELP_ROW
-				Row++
-			}
-			At += 36.0 + (double)(N * HELP_ROW) + 8.0 + 8.0
 		}
 	}
 }
