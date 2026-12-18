@@ -332,7 +332,7 @@ if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 	for after in 1 3; do
 		sleep $after
 		msg layers | grep -q '^cabbar-session overlay' || fail "the session still there after ${after}s: $(msg layers)"
-		[ "$(pixel $X $Y)" -lt 128 ] || fail "the session showing after ${after}s: the white window under it faded ($(pixel $X $Y))"
+		[ "$(pixel $X $Y)" -lt 128 ] || fail "the session showing after ${after}s: the white window under it faded ($(pixel $X $Y); $(msg menu_fade | tr '\n' ' '); $(msg layers | tr '\n' ';'))"
 	done
 	echo "ok   the launcher, then the session: one at a time, the session showing and staying"
 	# asked again (Super+Shift+e twice): it closes
