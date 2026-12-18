@@ -50,6 +50,7 @@ use local session
 use local lock
 use local osd
 use local shot
+use local pick
 use local wallpaper
 use local catcher
 use local weather
@@ -1180,6 +1181,10 @@ int main int Argc, str Argv[] {
 	// `cabbar lock` (`cablock`): the screen locked
 	if Argc >= 2 && Argv[1] == "lock" || Me.ends_with("cablock") {
 		return lock.run
+	}
+	// `cabbar pick-screen`: which screen to share (the desktop portal's chooser)
+	if Argc >= 2 && Argv[1] == "pick-screen" {
+		return pick.run
 	}
 	// `cabbar shot` (`cabshot`): a picture of the screen, or of a part
 	if Argc >= 2 && Argv[1] == "shot" || Me.ends_with("cabshot") {

@@ -201,6 +201,14 @@ echo "$out" | grep -q "^shot: " || fail "cabbar shot: the screen, chosen: $out"
 out=$(nostyle shot "key escape; wait 50;")
 echo "$out" | grep -q "^shot: " && fail "cabbar shot: Escape, none: $out"
 echo "ok   cabbar shot: the screen chosen, and Escape"
+# which screen to share (the desktop portal's chooser): Share prints it;
+# Escape, nothing, and it ends with 1
+out=$(nostyle pick-screen "$(shot pick-screen) press 1 650 423; wait 50;")
+echo "$out" | grep -q "^SCREEN-1$" || fail "cabbar pick-screen: Share: $out"
+if CABBY_GUI_SCRIPT="wait 200; key escape; wait 50; close" env -u SDL_VIDEO_DRIVER "$CABBAR" pick-screen >/dev/null 2>&1; then
+	fail "cabbar pick-screen: Escape ends with 1 (nothing shared)"
+fi
+echo "ok   cabbar pick-screen: Share, and Escape"
 # the sound changed and shown (a pretend wpctl)
 mkdir -p "$XDG_RUNTIME_DIR/bin"
 cat >"$XDG_RUNTIME_DIR/bin/wpctl" <<'WPCTL'
@@ -369,6 +377,8 @@ msg workspace 2 >/dev/null
 sleep 0.5
 kill -0 "$(pgrep -f "$CABBAR" | head -1)" 2>/dev/null || fail "cabbar carries on as workspaces change"
 echo "ok   cabbar told of changes, and carrying on"
+[ "$("$CABBAR" pick-screen)" = "HEADLESS-1" ] || fail "cabbar pick-screen: one screen, that one, nothing shown"
+echo "ok   cabbar pick-screen: one screen, chosen at once"
 
 # locked, for real (ext-session-lock); a second can't lock, and says so;
 # the first killed, it's still locked (last: it can't be unlocked here,

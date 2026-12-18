@@ -1,0 +1,151 @@
+// pick.cby -- `cabbar pick-screen`: which screen to share, for
+// xdg-desktop-portal-wlr (a video call, a browser sharing the screen).
+// Cabpatch's session gives it as the portal's chooser, which runs it and
+// reads the screen's name from what it prints.
+//
+// A card on each screen, which is lit round its edge: "Share this
+// screen", its name, Share and Cancel. Share (or Enter) prints that
+// screen's name; Cancel (or Escape) prints nothing, and it ends with 1:
+// nothing's shared. With one screen, it's that one, with nothing shown.
+
+use gui
+use shell
+use standard
+use local look
+use local cabpatch
+
+object screen_picker : gui.window {
+	gui.canvas C
+	str Screen
+	str About                // its make and model, as Cabpatch says
+
+	void build {
+		set_title "cabbar-pick-screen"
+		set_panel "all"
+		set_layer "overlay"
+		set_room -1
+		set_keyboard "always"
+		set_background "transparent"
+		if Screen.length > 0 {
+			str On = Screen.copy
+			set_screen On
+		}
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		on_key typed
+	}
+
+	double card_x {
+		return ((double)C.width - 380.0) / 2.0
+	}
+
+	double card_y {
+		return ((double)C.height - 150.0) / 2.0
+	}
+
+	void draw {
+		C.fill_with "@background/40"
+		C.set_color ACCENT
+		C.set_line_width 6.0
+		C.rectangle 3.0, 3.0, (double)C.width - 6.0, (double)C.height - 6.0
+		double X = card_x
+		double Y = card_y
+		look.card_at C, X, Y, 380.0, 150.0
+		look.icon C, "screen", X + 20.0, Y + 22.0, 22.0, ACCENT
+		C.set_font "Sans Bold 16"
+		C.set_color TEXT
+		C.write X + 54.0, Y + 20.0, "Share this screen?"
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		str Said = About.length > 0 ? Screen + " · " + About : Screen.copy
+		C.write X + 54.0, Y + 46.0, look.fitted(C, Said, 300.0)
+		look.button C, X + 200.0, Y + 98.0, 80.0, "Cancel", BORDER, TEXT
+		look.button C, X + 288.0, Y + 98.0, 80.0, "Share", ACCENT, ON_ACCENT
+		C.part "text", "Share this screen? " + Said, X, Y, 380.0, 80.0
+		C.part "button", "Cancel", X + 200.0, Y + 98.0, 80.0, 32.0
+		int Share = C.part "button", "Share " + Screen, X + 288.0, Y + 98.0, 80.0, 32.0
+		C.focus_part Share
+	}
+
+	void clicked {
+		double X = (double)C.mouse_x - card_x
+		double Y = (double)C.mouse_y - card_y
+		if Y >= 98.0 && Y < 130.0 && X >= 288.0 && X < 368.0 {
+			chosen
+		} else if Y >= 98.0 && Y < 130.0 && X >= 200.0 && X < 280.0 {
+			cancelled
+		}
+	}
+
+	void typed {
+		str K = key
+		if K == "enter" {
+			chosen
+		} else if K == "escape" {
+			cancelled
+		}
+	}
+
+	// (every screen's card goes at once: the program ends here)
+	void chosen {
+		println Screen
+		exit 0
+	}
+
+	void cancelled {
+		exit 1
+	}
+}
+
+// the screens, as Cabpatch has them: "NAME make and model" ("" for the
+// make and model if this Cabpatch doesn't say)
+list str pick.screens_said {
+	list str Out
+	str Said = cabpatch.run "outputs"
+	for Line in Said.split "\n" {
+		list str W = Line.split " "
+		if W.length >= 8 && W[1].is_int {
+			str About = ""
+			for i in W.length - 8 {
+				About = (About + " " + W[i + 8]).trim
+			}
+			Out.add W[0] + "\t" + About
+		}
+	}
+	if Out.length == 0 && !shell.has("CABBY_GUI_SCRIPT") {
+		for Name in gui.screens {
+			Out.add Name + "\t"
+		}
+	}
+	return Out
+}
+
+int pick.run {
+	list str Each = pick.screens_said
+	if Each.length == 0 && shell.has("CABBY_GUI_SCRIPT") {
+		// (a test's, with no screens: one to show)
+		Each.add "SCREEN-1\tA screen"
+	}
+	if Each.length == 0 {
+		return 1
+	}
+	if Each.length == 1 && !shell.has("CABBY_GUI_SCRIPT") {
+		println Each[0].split("\t")[0]
+		return 0
+	}
+	list screen_picker Pickers
+	for Line in Each {
+		list str Parts = Line.split "\t"
+		screen_picker P
+		P.Screen = Parts[0].copy
+		P.About = Parts.length > 1 ? Parts[1].copy : ""
+		Pickers.add P
+	}
+	for i in 1 to Pickers.length - 1 {
+		Pickers[i].show
+	}
+	Pickers[0].run
+	// (closed some other way: nothing chosen)
+	return 1
+}
