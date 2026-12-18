@@ -248,7 +248,8 @@ object overview : gui.window {
 	}
 
 	void draw {
-		C.fill_with "@background/85"
+		// (no veil over the screen: the cards on what's there, faded behind by Cabpatch)
+		C.fill_with "transparent"
 		if Cards.length == 0 {
 			return
 		}
@@ -274,11 +275,15 @@ object overview : gui.window {
 			double Y = Top + (card_height - Ht) / 2.0
 			draw_card I, X, Y, Wd, Ht, I == Chosen
 		}
+		// the keys, on a card of their own (no veil behind: they'd be lost on what's there)
 		C.set_font "Sans 12"
-		C.set_color SUBTEXT
+		str Keys = "Left, Right  choose     Enter  go there     1-9  that one     Esc  close"
+		double KeysW = C.text_width(Keys) + 28.0
 		double Across = (double)C.width / 2.0
 		double Below = Top + card_height + 70.0
-		look.write_centered C, Across, Below, "Left, Right  choose     Enter  go there     1-9  that one     Esc  close"
+		look.card_at C, Across - KeysW / 2.0, Below - 7.0, KeysW, 30.0
+		C.set_color SUBTEXT
+		look.write_centered C, Across, Below, Keys
 		C.focus_part Chosen
 	}
 
@@ -320,14 +325,23 @@ object overview : gui.window {
 		for A in Cards[I].Apps {
 			Apps = Apps.length == 0 ? A.copy : Apps + ", " + A
 		}
+		// (on a card of its own, as wide as what's on it)
+		C.set_font Middle ? "Sans 12" : "Sans 11"
+		str Fits = look.fitted C, Apps, W
+		double Wide = C.text_width Fits
+		C.set_font Middle ? "Sans Bold 14" : "Sans Bold 12"
+		if C.text_width(Name) > Wide {
+			Wide = C.text_width Name
+		}
+		Wide += 24.0
+		look.card_at C, X + W / 2.0 - Wide / 2.0, Y + H + 6.0, Wide, Apps.length > 0 ? 48.0 : 28.0
 		C.set_font Middle ? "Sans Bold 14" : "Sans Bold 12"
 		C.set_color Middle ? TEXT : SUBTEXT
 		look.write_centered C, X + W / 2.0, Y + H + 12.0, Name
 		if Apps.length > 0 {
 			C.set_font Middle ? "Sans 12" : "Sans 11"
 			C.set_color SUBTEXT
-			str Fits = look.fitted C, Apps, W
-			look.write_centered C, X + W / 2.0, Y + H + 32.0, Fits
+			look.write_centered C, X + W / 2.0, Y + H + 30.0, Fits
 		}
 		// (for a screen reader: each a button)
 		str Said = Cards[I].Apps.length == 0 ? "An empty workspace, " + Name : "Workspace " + Name
