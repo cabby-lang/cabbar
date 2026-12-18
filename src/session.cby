@@ -1,12 +1,16 @@
-// session.cby -- `cabbar session`: lock, log out, restart or power off, in
-// cabbar's look: a card each, in a row over the dimmed screen. Left and
-// Right choose, Enter does it; Escape, or a click outside, closes it.
+// session.cby -- `cabbar session`: lock, log out, restart or power off, as
+// the launcher looks: a column of cards (the first where the launcher's
+// search is), each with its icon, what it is and what it does, on what's
+// there (no veil over the screen). Up and Down (or Left and Right) choose,
+// Enter does it; Escape, or a click outside, closes it.
 
 use gui
 use local look
 use local cabpatch
 
-const int SESSION_CARD = 120
+const double SESSION_WIDE = 380.0
+const double SESSION_HIGH = 52.0
+const double SESSION_STEP = 60.0
 
 object session : gui.window {
 	gui.canvas C
@@ -41,27 +45,33 @@ object session : gui.window {
 		return Out
 	}
 
+	list str says {
+		list str Out = {"Your programs kept, behind your password", "Back to the login screen", "The computer started again", "The computer turned off"}
+		return Out
+	}
+
 	list str icons {
 		list str Out = {"lock", "logout", "reboot", "power"}
 		return Out
 	}
 
+	// where the column of cards starts (as the launcher's), and its top
 	double left {
-		return ((double)C.width - (double)(4 * SESSION_CARD + 3 * 12)) / 2.0
+		return ((double)C.width - SESSION_WIDE) / 2.0
 	}
 
 	double top {
-		return ((double)C.height - (double)SESSION_CARD) / 2.0
+		return (double)C.height / 2.0 - 240.0
 	}
 
 	// the card at X, Y (-1: none)
 	int card_at double X, double Y {
-		if Y < top || Y >= top + (double)SESSION_CARD {
+		if X < left || X >= left + SESSION_WIDE {
 			return -1
 		}
 		for i in 4 {
-			double L = left + (double)((SESSION_CARD + 12) * (int)i)
-			if X >= L && X < L + (double)SESSION_CARD {
+			double T = top + SESSION_STEP * (double)i
+			if Y >= T && Y < T + SESSION_HIGH {
 				return (int)i
 			}
 		}
@@ -69,32 +79,50 @@ object session : gui.window {
 	}
 
 	void draw {
-		C.fill_with "@background/85"
+		// (no veil over the screen: the cards on what's there)
+		C.fill_with "transparent"
 		list str Names = names
+		list str Says = says
 		list str Icons = icons
-		double Left = left
-		double Top = top
+		double X = left
+		double At = top
 		for i in 4 {
-			double X = Left + (double)((SESSION_CARD + 12) * (int)i)
-			double Y = Top
 			bool Is = (int)i == Chosen
 			bool Danger = i == 3
+			int Card = C.part "item", Names[i], X, At, SESSION_WIDE, SESSION_HIGH
+			C.part_detail Card, Says[i]
+			C.part_selected Card, Is
+			C.set_color CARD
+			C.fill_round_rectangle X, At, SESSION_WIDE, SESSION_HIGH, look.card_radius
 			str Edge = Is ? (Danger ? DANGER.copy : ACCENT.copy) : BORDER.copy
-			look.card_edged C, X, Y, (double)SESSION_CARD, (double)SESSION_CARD, Edge
+			C.set_color Edge
+			C.set_line_width 1.0
+			C.round_rectangle X + 0.5, At + 0.5, SESSION_WIDE - 1.0, SESSION_HIGH - 1.0, look.card_radius
+			// its icon, where a program's is in the launcher
+			C.set_color BORDER
+			C.fill_round_rectangle X + 14.0, At + 10.0, 32, 32, look.control_radius
 			str Ink = Danger ? DANGER.copy : TEXT.copy
-			look.icon C, Icons[i], X + (double)SESSION_CARD / 2.0 - 16.0, Y + 30.0, 32.0, Ink
-			C.set_font Is ? "Sans Bold 13" : "Sans 13"
+			look.icon C, Icons[i], X + 20.0, At + 16.0, 20.0, Ink
 			C.set_color Ink
-			look.write_centered C, X + (double)SESSION_CARD / 2.0, Y + 78.0, Names[i]
-			// (for a screen reader: each a button, the chosen one with the keys)
-			C.part "button", Names[i], X, Y, (double)SESSION_CARD, (double)SESSION_CARD
+			C.set_font "Sans 14"
+			C.write X + 60.0, At + 9.0, Names[i]
+			C.set_color SUBTEXT
+			C.set_font "Sans 12"
+			C.write X + 60.0, At + 29.0, Says[i]
+			if Is {
+				C.set_font "Mono 12"
+				C.write X + 326.0, At + 19.0, "Enter"
+			}
+			At += SESSION_STEP
 		}
 		C.focus_part Chosen
+		// the keys, on a card of their own under the rest
 		C.set_font "Sans 12"
+		str Keys = "Up, Down  choose     Enter  do it     Esc  close"
+		double KeysW = C.text_width(Keys) + 28.0
+		look.card_at C, X + SESSION_WIDE / 2.0 - KeysW / 2.0, At, KeysW, 30.0
 		C.set_color SUBTEXT
-		double Middle = (double)C.width / 2.0
-		double Below = top + (double)SESSION_CARD + 24.0
-		look.write_centered C, Middle, Below, "Left, Right  choose     Enter  do it     Esc  close"
+		look.write_centered C, X + SESSION_WIDE / 2.0, At + 7.0, Keys
 	}
 
 	void act {
@@ -126,9 +154,9 @@ object session : gui.window {
 		} else if K == "enter" {
 			act
 			return
-		} else if K == "left" && Chosen > 0 {
+		} else if (K == "up" || K == "left") && Chosen > 0 {
 			Chosen--
-		} else if K == "right" && Chosen < 3 {
+		} else if (K == "down" || K == "right" || K == "tab") && Chosen < 3 {
 			Chosen++
 		}
 		C.redraw

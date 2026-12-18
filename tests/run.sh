@@ -187,7 +187,7 @@ nostyle() { CABBY_GUI_SCRIPT="wait 200; $2 close" env -u SDL_VIDEO_DRIVER "$CABB
 nostyle minimal "$(shot minimal-bar)" >/dev/null
 nostyle menu "key s; key h; $(shot menu)" >/dev/null
 nostyle "menu --session" "$(shot menu-session)" >/dev/null
-nostyle session "key right; $(shot session)" >/dev/null
+nostyle session "key down; $(shot session)" >/dev/null
 echo "ok   the minimal bar, the menu (of programs, and the session's), and the session"
 # the lock screen: in a script, a window that takes CABLOCK_TEST_PASSWORD
 # (never PAM's): a wrong one said so, the right one unlocking
@@ -294,7 +294,9 @@ wait_until windows '^one 1 8 56 '
 echo "ok   a window tiled below it"
 
 # the launcher, then the session: one at a time, and the session staying
-# (a picture of a white window under it: dimmed while it's there)
+# (a picture of a white window under it: faded while it's there, by
+# Cabpatch's menu_fade, as it takes the keyboard; the session's own veil
+# is gone)
 if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 	pixel() { grim -g "$1,$2 1x1" -t ppm - 2>/dev/null | tail -c 3 | od -An -tu1 | awk '{ print $1 }'; }
 	# (white by OSC 11, the terminal's background color: as every foot has it)
@@ -311,6 +313,7 @@ if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 		sleep 0.1
 		n=$((n + 1))
 	done
+	msg menu_fade 0.3 >/dev/null
 	"$CABBAR" launcher || fail "cabbar launcher, asking the bar"
 	wait_until layers '^cabbar-launcher overlay'
 	"$CABBAR" session || fail "cabbar session, asking the bar"
@@ -324,7 +327,7 @@ if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 	for after in 1 3; do
 		sleep $after
 		msg layers | grep -q '^cabbar-session overlay' || fail "the session still there after ${after}s: $(msg layers)"
-		[ "$(pixel $X $Y)" -lt 128 ] || fail "the session showing after ${after}s: the white window under it dimmed ($(pixel $X $Y))"
+		[ "$(pixel $X $Y)" -lt 128 ] || fail "the session showing after ${after}s: the white window under it faded ($(pixel $X $Y))"
 	done
 	echo "ok   the launcher, then the session: one at a time, the session showing and staying"
 	# asked again (Super+Shift+e twice): it closes

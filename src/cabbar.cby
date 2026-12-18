@@ -839,6 +839,22 @@ object bar : gui.window {
 		Zones.add zone{.X = X, .Width = Width, .Kind = Kind, .Number = Number}
 	}
 
+	// what's at X: the zone it's in, or else the nearest within 14 pixels
+	// (the gaps between buttons, and an island's edges, count as the
+	// button beside them: a click a little off one isn't lost). Kind 0: none.
+	zone zone_near double X {
+		zone Found
+		double Best = 14.0
+		for Z in Zones {
+			double Off = X < Z.X ? Z.X - X : (X >= Z.X + Z.Width ? X - (Z.X + Z.Width) + 1.0 : 0.0)
+			if Off < Best || (Off == 0.0 && Best == 0.0) {
+				Best = Off
+				Found = Z
+			}
+		}
+		return Found
+	}
+
 	// whether a part of the bar is under the mouse
 	bool lit int Kind, int Number {
 		return LitKind == Kind && LitNumber == Number && Kind != 0
@@ -849,13 +865,9 @@ object bar : gui.window {
 		int Kind = 0
 		int Number = 0
 		if C.mouse_x >= 0 && C.mouse_y >= 0 {
-			double X = (double)C.mouse_x
-			for Z in Zones {
-				if X >= Z.X && X < Z.X + Z.Width {
-					Kind = Z.Kind
-					Number = Z.Number
-				}
-			}
+			zone Z = zone_near((double)C.mouse_x)
+			Kind = Z.Kind
+			Number = Z.Number
 		}
 		if Kind != LitKind || Number != LitNumber {
 			LitKind = Kind
@@ -1005,17 +1017,9 @@ object bar : gui.window {
 	}
 
 	void clicked {
-		double X = (double)C.mouse_x
-		int Kind = 0
-		int Number = 0
-		for Z in Zones {
-			if X >= Z.X && X < Z.X + Z.Width {
-				Kind = Z.Kind
-				Number = Z.Number
-			}
-		}
-		if Kind != 0 {
-			act Kind, Number
+		zone Z = zone_near((double)C.mouse_x)
+		if Z.Kind != 0 {
+			act Z.Kind, Z.Number
 		}
 	}
 

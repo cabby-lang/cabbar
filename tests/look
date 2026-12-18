@@ -16,7 +16,7 @@ needs_you #fab387
 danger #f38ba8
 warm #f9e2af
 radius 8
-card_radius 12
+card_radius 6
 gap 8
 cards yes
 see_through 0
