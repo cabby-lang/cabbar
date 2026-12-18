@@ -147,6 +147,15 @@ Workspaces, Screens, Programs and Cabpatch), asked of Cabpatch each time,
 so what config.cby binds is there too. Type to find one; Enter does what
 the lit one does; Escape closes it.
 
+**The tour** (`cabbar welcome`): Cabpatch's first start, three cards
+over the desktop: the keys, the bar, and the settings (in Cabby style:
+cabbar and Cabsettings; in the minimal style: its bar and menu, and
+config.cby). Each key shown is the one Cabpatch has bound for it, so your
+own keys are what it shows. Next (Enter, Right), Back (Left), Skip
+(Escape). A first config.cby starts it with `cabbar welcome --first`,
+which shows nothing once it's been seen, skipped or not; `cabbar welcome`
+shows it again.
+
 **The session** (`cabbar session`): Lock, Log out, Restart and Power
 off, a column of cards as the launcher's (the first where its search is),
 on what's there, with no veil; Up and Down choose, Enter does it, Escape

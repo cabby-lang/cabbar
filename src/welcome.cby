@@ -1,0 +1,350 @@
+// welcome.cby -- a short tour for Cabpatch's first start: three cards,
+// one at a time, over the desktop.
+//
+//	cabbar welcome           the tour (again, whenever it's asked for)
+//	cabbar welcome --first   the tour, unless it's been seen (a first
+//	                         config.cby starts it this way)
+//
+// The cards follow the style: Cabby style's are the keys, cabbar (the bar,
+// the control centre, the notifications), and Cabsettings; the minimal
+// style's, the keys, its bar and menu, and config.cby. Each key shown is
+// the one Cabpatch has bound for it now, so Alt (or Super, or your own)
+// is as it is. Skip, Escape, or Start on the last, and it isn't shown on a
+// first start again.
+
+use gui
+use files
+use directories
+use local look
+use local cabpatch
+use local keyhelp
+
+const int WELCOME_WIDTH = 640
+const int WELCOME_HIGH = 460
+const int SLIDES = 3
+
+// a card's line: what's said, and the keys that do it ("": none)
+struct welcome_line {
+	str Said
+	list str Keys       // {"Alt", "Return"}, as keyhelp says them
+	list str Or         // a second set, shown after "or" ({"Alt", "V"})
+}
+
+// where it's kept that the tour's been seen
+str welcome.seen_file {
+	return directories.save_folder("cabbar") + "/welcome-seen"
+}
+
+bool welcome.seen {
+	return files.exists welcome.seen_file
+}
+
+void welcome.mark_seen {
+	files.write welcome.seen_file, "seen\n"
+}
+
+object welcome : gui.window {
+	gui.canvas C
+	list str Lines          // Cabpatch's keys, if they're given (else asked for)
+	str Style               // "cabby" or "minimal" (else asked of Cabpatch)
+	int Slide
+	long Since
+	bool Finished           // Skip or Start: seen
+
+	void build {
+		set_title "cabbar-welcome"
+		set_panel "all"
+		set_layer "overlay"
+		set_room -1
+		set_keyboard "always"
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		on_key typed
+		Since = look.now_ms
+		if Lines.length == 0 {
+			Lines = cabpatch.keys
+		}
+		if Style.length == 0 {
+			list str Said = cabpatch.run("style?").trim.split " "
+			Style = Said.length > 0 && Said[0] == "cabby" ? "cabby" : "minimal"
+		}
+	}
+
+	// the keys bound to the first command that Matches says (a command
+	// starting with it, or containing it if it's "~word"), as shown on keys
+	list str keys_for const str &Matches {
+		list str None
+		for Line in Lines {
+			long Space = Line.find " "
+			if Space <= 0 {
+				continue
+			}
+			str Keys = Line[0 to Space - 1]
+			str Command = Line[Space + 1 to]
+			bool Hit = Matches.starts_with("~") ? Command.contains(Matches[1 to]) : Command == Matches || Command.starts_with(Matches + " ")
+			if Hit {
+				list str Out
+				list str Parts = Keys.split "+"
+				for i in Parts.length {
+					Out.add i == Parts.length - 1 ? keyhelp.key_name(Parts[i]) : Parts[i].copy
+				}
+				return Out
+			}
+		}
+		return None
+	}
+
+	welcome_line line const str &Said, const str &Matches {
+		welcome_line L
+		L.Said = Said.copy
+		if Matches.length > 0 {
+			L.Keys = keys_for Matches
+		}
+		return L
+	}
+
+	// the terminal's keys: a spawn of one
+	list str terminal_keys {
+		for Line in Lines {
+			long Space = Line.find " "
+			str Command = Space > 0 ? Line[Space + 1 to] : ""
+			str Program = Command.starts_with("spawn ") ? Command[6 to] : ""
+			if Program.length > 0 && keyhelp.program(Program) == "A terminal" {
+				list str Out
+				list str Parts = Line[0 to Space - 1].split "+"
+				for i in Parts.length {
+					Out.add i == Parts.length - 1 ? keyhelp.key_name(Parts[i]) : Parts[i].copy
+				}
+				return Out
+			}
+		}
+		list str None
+		return None
+	}
+
+	str title int N {
+		if N == 0 {
+			return "The keys"
+		}
+		if N == 1 {
+			return Style == "cabby" ? "cabbar, along the top" : "The bar, along the top"
+		}
+		return Style == "cabby" ? "Make it yours" : "Your settings"
+	}
+
+	str subtitle int N {
+		if N == 0 {
+			return "Most of Cabpatch is a key away. Windows tile by themselves: no dragging."
+		}
+		if N == 1 {
+			return Style == "cabby" ? "The bar, and the cards that open from it." : "Plain, as a fresh tiling window manager's."
+		}
+		return Style == "cabby" ? "Every setting, in one place." : "One file, and it's a program."
+	}
+
+	list welcome_line lines_of int N {
+		list welcome_line Out
+		if N == 0 {
+			welcome_line T
+			T.Said = "A terminal"
+			T.Keys = terminal_keys
+			Out.add T
+			Out.add line("The programs: type a few letters, then Enter", Style == "cabby" ? "~launcher" : "~menu")
+			Out.add line("Close the window", "close")
+			Out.add line("Workspaces 1 to 10 (with Shift: the window goes there)", "workspace 1")
+			Out.add line("The window to the left (and the other arrows)", "focus left")
+			welcome_line Next = line "The next window: beside this one, or below it", "next right"
+			Next.Or = keys_for "next down"
+			Out.add Next
+			Out.add line("Every key, and what it does", "~keys")
+		} else if N == 1 && Style == "cabby" {
+			Out.add line("On the left, the workspaces: a click goes there (or all of them, side by side)", "~overview")
+			Out.add line("In the middle, the time: a click for the calendar", "")
+			Out.add line("On the right, the control centre: Wi-Fi, Bluetooth, the sound, the session", "~control")
+			Out.add line("The bell: notifications (and Quiet, to hold them)", "~bell")
+			Out.add line("The launcher: your programs, the most used first", "~launcher")
+			Out.add line("Lock, log out, restart or power off", "~session")
+		} else if N == 1 {
+			Out.add line("On the left, the workspaces: a click goes there", "")
+			Out.add line("On the right, what the computer's doing: Wi-Fi, the sound, the battery, the time", "")
+			Out.add line("The menu of programs along the top: type, and Enter starts the first that matches", "~menu")
+			Out.add line("Lock, log out, restart or power off", "~session")
+		} else if Style == "cabby" {
+			Out.add line("Settings: the looks, the background, the keys, screens, sound, printers and more (the control centre's Settings, or the launcher)", "")
+			Out.add line("CabRider for your files, Cabemu for a terminal, Cabview for pictures: all in this look", "")
+			Out.add line("Everything's kept in ~/.config/cabpatch/config.cby, a Cabby program: change it, then read it again", "reload")
+			Out.add line("This tour again: cabbar welcome", "")
+		} else {
+			Out.add line("~/.config/cabpatch/config.cby: a Cabby program, each line a setting, said beside it", "")
+			Out.add line("Changed, read it again", "reload")
+			Out.add line("Settings in a window, if you'd rather: cabsettings", "")
+			Out.add line("Cabby style (cabbar's cards, round corners, animations): cabpatch --new-config cabby", "")
+			Out.add line("This tour again: cabbar welcome", "")
+		}
+		return Out
+	}
+
+	double left {
+		return ((double)C.width - (double)WELCOME_WIDTH) / 2.0
+	}
+
+	double top {
+		double T = ((double)C.height - (double)WELCOME_HIGH) / 2.0
+		return T > 12.0 ? T : 12.0
+	}
+
+	// text in lines Width wide (two at most: the rest of the second fitted)
+	list str wrapped const str &Text, double Width {
+		list str Out
+		str Now = ""
+		for Word in Text.split " " {
+			str Tried = Now.length > 0 ? Now + " " + Word : Word.copy
+			if Now.length > 0 && C.text_width(Tried) > Width && Out.length == 0 {
+				Out.add Now.copy
+				Now = Word.copy
+			} else {
+				Now = Tried
+			}
+		}
+		Out.add look.fitted(C, Now, Width)
+		return Out
+	}
+
+	// keys drawn as caps, from X; gives where they end
+	double caps double X, double Y, const list str &Keys {
+		C.set_font "Mono 11"
+		for K in Keys {
+			double KeyW = C.text_width(K) + 14.0
+			C.set_color TRACK
+			C.fill_round_rectangle X, Y + 1.0, KeyW, 22.0, 6.0
+			C.set_color BORDER
+			C.fill_round_rectangle X, Y, KeyW, 22.0, 6.0
+			C.set_color TEXT
+			C.write X + 7.0, Y + 4.0, K
+			X += KeyW + 4.0
+		}
+		return X
+	}
+
+	void draw {
+		// (the desktop dimmed under it)
+		C.fill_with "@background/60"
+		double X = left
+		double Y = top
+		double W = (double)WELCOME_WIDTH
+		double H = (double)WELCOME_HIGH
+		look.card_edged C, X, Y, W, H, ACCENT
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write X + 28.0, Y + 22.0, "Welcome to Cabpatch"
+		str Count = (Slide + 1).text + " of " + SLIDES.text
+		C.write X + W - 28.0 - C.text_width(Count), Y + 22.0, Count
+		C.set_font "Sans Bold 22"
+		C.set_color TEXT
+		C.write X + 28.0, Y + 46.0, title(Slide)
+		C.part "heading", title(Slide), X + 28.0, Y + 46.0, W - 56.0, 30.0
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		str Sub = subtitle Slide
+		C.write X + 28.0, Y + 82.0, look.fitted(C, Sub, W - 56.0)
+		// its lines: the keys first (if it has them), then what they do
+		double Ly = Y + 120.0
+		double KeysW = 150.0
+		for L in lines_of Slide {
+			double Tx = X + 28.0
+			if L.Keys.length > 0 || L.Or.length > 0 {
+				double End = caps X + 28.0, Ly, L.Keys
+				if L.Or.length > 0 {
+					C.set_font "Sans 11"
+					C.set_color SUBTEXT
+					C.write End + 2.0, Ly + 4.0, "or"
+					caps End + 22.0, Ly, L.Or
+				}
+				Tx = X + 28.0 + KeysW + 46.0
+			} else {
+				// (no keys: a dot, where they'd be)
+				C.set_color ACCENT
+				C.fill_circle X + 34.0, Ly + 11.0, 3.0
+				Tx = X + 48.0
+			}
+			C.set_font "Sans 13"
+			C.set_color TEXT
+			list str Said = wrapped L.Said, X + W - 28.0 - Tx
+			for i in Said.length {
+				C.write Tx, Ly + 3.0 + 19.0 * (double)i, Said[i]
+			}
+			double Tall = 19.0 * (double)Said.length + 19.0
+			int Part = C.part "text", L.Said, X + 28.0, Ly, W - 56.0, Tall
+			if L.Keys.length > 0 {
+				C.part_detail Part, L.Keys.join("+")
+			}
+			Ly += Tall
+		}
+		// the dots, and the buttons: Skip, Back, Next (Start, on the last)
+		double By = Y + H - 56.0
+		for i in SLIDES {
+			C.set_color (int)i == Slide ? ACCENT : TRACK
+			C.fill_circle X + W / 2.0 - 16.0 + 16.0 * (double)i, By + 16.0, 4.0
+		}
+		look.button C, X + 24.0, By, 90.0, "Skip", BORDER, TEXT
+		C.part "button", "Skip", X + 24.0, By, 90.0, 32.0
+		bool Last = Slide == SLIDES - 1
+		str Go = Last ? "Start" : "Next"
+		look.button C, X + W - 24.0 - 100.0, By, 100.0, Go, ACCENT, ON_ACCENT
+		int GoPart = C.part "button", Go, X + W - 24.0 - 100.0, By, 100.0, 32.0
+		if Slide > 0 {
+			look.button C, X + W - 24.0 - 100.0 - 8.0 - 90.0, By, 90.0, "Back", BORDER, TEXT
+			C.part "button", "Back", X + W - 24.0 - 208.0 + 10.0, By, 90.0, 32.0
+		}
+		C.focus_part GoPart
+	}
+
+	void finish {
+		Finished = true
+		welcome.mark_seen
+		close
+	}
+
+	void go int Step {
+		int To = Slide + Step
+		if To >= SLIDES {
+			finish
+			return
+		}
+		Slide = To < 0 ? 0 : To
+		C.redraw
+	}
+
+	void typed {
+		if !look.settled(Since) {
+			return
+		}
+		str K = key
+		if K == "escape" {
+			finish
+		} else if K == "enter" || K == "right" || K == "space" || K == "tab" {
+			go 1
+		} else if K == "left" || K == "backspace" {
+			go -1
+		}
+	}
+
+	void clicked {
+		double X = (double)C.mouse_x - left
+		double Y = (double)C.mouse_y - top
+		double W = (double)WELCOME_WIDTH
+		double By = (double)WELCOME_HIGH - 56.0
+		if Y < By || Y >= By + 32.0 {
+			return
+		}
+		if X >= 24.0 && X < 114.0 {
+			finish
+		} else if X >= W - 124.0 && X < W - 24.0 {
+			go 1
+		} else if Slide > 0 && X >= W - 222.0 && X < W - 132.0 {
+			go -1
+		}
+	}
+}

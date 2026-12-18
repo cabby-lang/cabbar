@@ -57,6 +57,7 @@ use local catcher
 use local weather
 use local overview
 use local keyboard
+use local welcome
 
 const int WORKSPACE = 1   // (what's clicked: a kind of zone)
 const int OVERVIEW = 2
@@ -1262,6 +1263,15 @@ int main int Argc, str Argv[] {
 		if cabbar_ask What {
 			return 0
 		}
+	}
+	// `cabbar welcome`: Cabpatch's tour (--first: unless it's been seen)
+	if Argc >= 2 && Argv[1] == "welcome" {
+		if Argc >= 3 && Argv[2] == "--first" && welcome.seen {
+			return 0
+		}
+		welcome Tour
+		Tour.run
+		return 0
 	}
 	// `cabbar lock` (`cablock`): the screen locked
 	if Argc >= 2 && Argv[1] == "lock" || Me.ends_with("cablock") {
