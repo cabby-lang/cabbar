@@ -106,9 +106,12 @@ list str pick.screens_said {
 	for Line in Said.split "\n" {
 		list str W = Line.split " "
 		if W.length >= 8 && W[1].is_int {
+			// (how it's turned, before its make and model, from Cabpatch's that says it)
+			list str Turns = {"0", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270"}
+			int From = W.length >= 9 && Turns.contains(W[8]) ? 9 : 8
 			str About = ""
-			for i in W.length - 8 {
-				About = (About + " " + W[i + 8]).trim
+			for i in W.length - From {
+				About = (About + " " + W[i + From]).trim
 			}
 			Out.add W[0] + "\t" + About
 		}
