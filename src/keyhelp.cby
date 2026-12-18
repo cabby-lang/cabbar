@@ -326,7 +326,7 @@ object keyhelp : gui.window {
 	}
 
 	void draw {
-		C.fill_with "@background/85"
+		C.fill_with "transparent"
 		double X = left
 		double Y = top
 		double W = (double)HELP_WIDTH
