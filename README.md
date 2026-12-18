@@ -9,7 +9,7 @@ drawn in lines of one weight.
 
 ## Building
 
-Cabby 1.95.0 or newer (its gui windows as panels, which change size
+Cabby 1.97.0 or newer (its gui windows as panels, which change size
 while they show, SVG icons, screens read and keys typed), with SDL 3:
 
 ```
@@ -52,8 +52,10 @@ A bar goes along the top of each screen:
   blue; a click shows one.
 * **Middle:** the time and date; a click opens the calendar (the arrows
   page through the months).
-* **Right:** the launcher, the on-screen keyboard, notifications, and the
-  control centre's button, which shows Wi-Fi, the sound and the battery.
+* **Right:** with two or more keyboard layouts, the one typed with (EN,
+  ΕΛ, LA, DE, ANG; a click changes it, as Ctrl+Space does); then the
+  launcher, the on-screen keyboard, notifications, and the control
+  centre's button, which shows Wi-Fi, the sound and the battery.
 
 **The overview** (the bar's left button, or Alt+Tab in Cabpatch's Cabby
 style: `tell overview`): the workspaces side by side, a picture of each as
@@ -70,7 +72,10 @@ bound to a key): a card of keys along the bottom, typing into the window
 you were in (it never takes the keyboard itself, and windows make room for
 it). Shift, Ctrl, Alt and Super are held for the next key once tapped, and
 kept held if tapped twice; a held Backspace or arrow goes on. Its last key
-hides it.
+hides it. Its keys are the layout typed with: Greek's letters for Greek
+(its accents and breathings as the keyboard's dead keys), ä ö ü ß for
+German, and an AltGr key, with what it gives shown on each key, where the
+layout has one (Cabby's Latin and Old English: the long vowels, æ þ ð ƿ ċ ġ).
 
 The bar hears from Cabpatch when anything changes (`cabpatch msg
 subscribe`), so it's never behind.

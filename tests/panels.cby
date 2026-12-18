@@ -123,6 +123,13 @@ int main int Argc, str Argv[] {
 		osk K
 		K.run
 		println "sent:", K.Sent.join(" ")
+	} else if Which.starts_with "keyboard:" {
+		// (in a layout: keyboard:gr(polytonic))
+		osk K
+		str Layout = Which[9 to]
+		K.use_layout Layout
+		K.run
+		println "sent:", K.Sent.join(" ")
 	} else if Which == "keys" {
 		keyhelp K
 		// Cabpatch's own keys, as `cabpatch msg keys` says them
