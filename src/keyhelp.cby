@@ -47,7 +47,7 @@ str keyhelp.key_name const str &Name {
 
 // a program to start, as a person says it: "A terminal", "Firefox"
 str keyhelp.program const str &Command {
-	if Command.contains("TERMINAL") || Command.starts_with("foot") || Command.starts_with("alacritty") || Command.starts_with("kitty") {
+	if Command.contains("TERMINAL") || Command.starts_with("cabemu") || Command.starts_with("foot") || Command.starts_with("alacritty") || Command.starts_with("kitty") {
 		return "A terminal"
 	}
 	if Command.contains("launcher") || Command.starts_with("fuzzel") || Command.starts_with("wofi") || Command.starts_with("rofi") {

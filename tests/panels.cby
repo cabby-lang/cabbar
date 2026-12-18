@@ -7,6 +7,7 @@ use local ../src/look
 use local ../src/notices
 use local ../src/control
 use local ../src/keyhelp
+use local ../src/welcome
 use local ../src/launcher
 use local ../src/overview
 use local ../src/keyboard
@@ -130,6 +131,19 @@ int main int Argc, str Argv[] {
 		K.use_layout Layout
 		K.run
 		println "sent:", K.Sent.join(" ")
+	} else if Which.starts_with "welcome:" {
+		// (welcome:cabby, welcome:minimal: Cabpatch's tour, with the Cabby style's keys)
+		welcome T
+		T.Style = Which[8 to]
+		list str Keys = {"Alt+Return spawn cabemu", "Alt+d tell launcher else spawn cabbar launcher", "Alt+Shift+q close", "Alt+1 workspace 1", "Alt+Left focus left", "Alt+b next right", "Alt+v next down", "Alt+Shift+h tell keys else spawn cabbar keys", "Alt+Tab tell overview", "Alt+c tell control", "Alt+n tell bell", "Alt+Shift+e tell session else spawn cabbar session", "Alt+Shift+r reload"}
+		if T.Style == "minimal" {
+			Keys[1] = "Alt+d tell menu else spawn cabbar menu"
+			Keys[11] = "Alt+Shift+e tell menu-session else spawn cabbar menu --session"
+		}
+		T.Lines = Keys
+		T.set_size 1000, 640
+		T.run
+		println "slide:", T.Slide, "finished:", T.Finished, "seen:", welcome.seen
 	} else if Which == "keys" {
 		keyhelp K
 		// Cabpatch's own keys, as `cabpatch msg keys` says them

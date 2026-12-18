@@ -183,6 +183,16 @@ echo "$out" | grep -q "^sent: α shift+Α altgr+·$" || fail "the on-screen keyb
 echo "ok   the on-screen keyboard in Greek: its letters, Shift, and AltGr"
 panel keys "$(shot keys) key s; key c; key r; key e; key e; key n; wait 50; $(shot keys-found)" >/dev/null
 echo "ok   the keys, and searching them"
+# Cabpatch's tour: Cabby style's three cards, to the end; the minimal
+# style's, skipped; and, seen, a first start's shows nothing
+rm -f "$HOME/.local/share/cabbar/welcome-seen"
+out=$(panel welcome:cabby "$(shot welcome-keys) key right; wait 50; $(shot welcome-bar) key left; key right; key right; wait 50; $(shot welcome-settings) key enter; wait 50;")
+echo "$out" | grep -q "^slide: 2 finished: true seen: true$" || fail "the tour: three cards, to the end, and seen: $out"
+rm -f "$HOME/.local/share/cabbar/welcome-seen"
+out=$(panel welcome:minimal "$(shot welcome-minimal) press 1 270 573; wait 50;")
+echo "$out" | grep -q "^slide: 0 finished: true seen: true$" || fail "the minimal style's tour, skipped: $out"
+timeout 5 "$CABBAR" welcome --first || fail "cabbar welcome --first, seen: nothing shown"
+echo "ok   the tour: its three cards (Cabby style), skipped (minimal), and not again on a first start"
 line=$(timeout 10 "$CABBAR" status | head -n 1 || true)
 [ "$(printf '%s' "$line" | tr -cd '\t' | wc -c)" = 4 ] || fail "cabbar status: a line of five parts, not '$line'"
 echo "ok   cabbar status: what the bars show, a line of it"
