@@ -1,0 +1,364 @@
+// lock.cby -- `cabbar lock` (installed as `cablock` too): the screen
+// locked, as swaylock does, in the look of Cabgreet, the login screen.
+//
+// The wallpaper, blurred, on every screen, with the time and the date; and
+// on each a card, as Cabgreet's: your initial and name, and a card to type
+// your password in. Enter checks it (PAM's, as logging in does: the
+// "cablock" service, /etc/pam.d/cablock, else "login"'s rules); while it's
+// checked, the card says so; wrong, the card shakes and it's typed again;
+// right, the screen's unlocked and cablock ends. Escape takes away what's
+// typed. Nothing typed is written anywhere, nor kept once it's checked.
+//
+// The lock is the compositor's (ext-session-lock: Cabpatch, Sway and most
+// others): if cablock dies, the screens stay locked, and another lock
+// program can take over. If it can't lock (another lock program has, or
+// there's no such compositor), it says so and ends, showing nothing.
+//
+// The screen worked on has the keys; the others show the same card, to
+// type into when they're clicked. A test's script (CABBY_GUI_SCRIPT)
+// can't lock anything: there it's a window, and the password it takes is
+// CABLOCK_TEST_PASSWORD's, never PAM's.
+
+use gui
+use dates
+use files
+use directories
+use shell
+use images
+use secrets
+use time
+use local look
+
+// the picture the wallpaper's showing now (`cabbar wallpaper PICTURE`
+// running), or "" if there's none
+str lock.wallpaper {
+	if !directories.exists "/proc" {
+		return ""
+	}
+	for Name in directories.list "/proc" {
+		if !Name.is_int {
+			continue
+		}
+		str Line = "/proc/" + Name + "/cmdline"
+		if !files.exists(Line) {
+			continue
+		}
+		str Words = files.read Line else {
+			continue
+		}
+		list str W = Words.split "\0"
+		if W.length >= 3 && W[0].ends_with("cabbar") && W[1] == "wallpaper" {
+			return W[2].copy
+		}
+	}
+	return ""
+}
+
+// the user's name, as /etc/passwd's comment has it ("" if none), and their login name
+str lock.full_name const str &Login {
+	if !files.exists "/etc/passwd" {
+		return ""
+	}
+	for Line in files.lines "/etc/passwd" {
+		list str F = Line.split ":"
+		if F.length >= 5 && F[0] == Login {
+			return F[4].split(",")[0].trim
+		}
+	}
+	return ""
+}
+
+// one screen's lock: the first's runs, and holds the rest
+object lock_screen : gui.window {
+	gui.canvas C
+	str Screen
+	str Wallpaper
+	images.picture Ready      // the wallpaper blurred, the screen's size
+	int ReadyWidth
+	int ReadyHeight
+	str Typed                // the password as it's typed (never written out)
+	bool Checking            // Enter pressed: PAM's checking it
+	str Said                 // what's gone wrong: "That's not your password"
+	long ShakeFrom           // when the card began to shake (0: still)
+	str Login
+	str Name
+
+	void build {
+		set_title "cablock"
+		set_panel "all"
+		set_layer "lock"
+		set_keyboard "always"
+		set_background "@background"
+		if Screen.length > 0 {
+			str On = Screen.copy
+			set_screen On
+		}
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		on_text typed_text_in
+		on_key typed
+		// (the time, each second; while a password's checked, more often)
+		every time.milliseconds(100), tick
+		Login = shell.has("USER") ? shell.get("USER") : "you"
+		str Full = lock.full_name Login
+		Name = Full.length > 0 ? Full : Login.copy
+	}
+
+	void tick {
+		if Checking {
+			int Answer = checked
+			if Answer >= 0 {
+				Checking = false
+				if Answer == 1 {
+					unlocked
+					return
+				}
+				Said = "That's not your password"
+				ShakeFrom = look.now_ms
+				Typed = ""
+			}
+			C.redraw
+			return
+		}
+		// (unlocked from another screen's card: this one goes too)
+		if !shell.has("CABBY_GUI_SCRIPT") && !gui.locked {
+			close
+			return
+		}
+		if ShakeFrom > 0 || dates.now.format("ss") == "00" {
+			C.redraw
+		}
+	}
+
+	// how the check went: -1 still checking, 1 right, 0 wrong
+	int checked {
+		return secrets.login_check
+	}
+
+	// Enter: the password checked (in a test's script, against
+	// CABLOCK_TEST_PASSWORD, as nothing's really locked)
+	void check {
+		if Typed.length == 0 || Checking {
+			return
+		}
+		Said = ""
+		if shell.has "CABBY_GUI_SCRIPT" {
+			bool Right = shell.has("CABLOCK_TEST_PASSWORD") && Typed == shell.get("CABLOCK_TEST_PASSWORD")
+			if Right {
+				unlocked
+			} else {
+				Said = "That's not your password"
+				ShakeFrom = look.now_ms
+				Typed = ""
+			}
+			return
+		}
+		if !secrets.begin_login_check("cablock", Typed) {
+			Said = "The password can't be checked"
+			return
+		}
+		Checking = true
+	}
+
+	void unlocked {
+		Typed = ""
+		gui.unlock
+		if shell.has "CABBY_GUI_SCRIPT" {
+			println "unlocked"
+		}
+		close
+	}
+
+	void typed_text_in {
+		if Checking {
+			return
+		}
+		Typed = Typed + typed_text
+		Said = ""
+		C.redraw
+	}
+
+	void typed {
+		str K = key
+		if Checking {
+			return
+		}
+		if K == "enter" {
+			check
+		} else if K == "backspace" {
+			if Typed.length > 0 {
+				// (a letter at a time, not a byte: é, Greek, as typed)
+				long At = Typed.length - 1
+				while At > 0 && look.inside_a_letter(Typed, At) {
+					At--
+				}
+				Typed = At > 0 ? Typed[0 to At - 1] : ""
+			}
+		} else if K == "escape" || K == "ctrl+u" {
+			Typed = ""
+			Said = ""
+		}
+		C.redraw
+	}
+
+	void clicked {
+		// (a click on another screen's card: it takes the keys there)
+		C.redraw
+	}
+
+	// the wallpaper, covering W by H, blurred (made small, blurred, and
+	// made big again: quicker, and blurrier)
+	void make_ready int W, int H {
+		ReadyWidth = W
+		ReadyHeight = H
+		images.picture None
+		Ready = None
+		if Wallpaper.length == 0 || !files.exists(Wallpaper) || !gui.is_picture(Wallpaper) || W <= 0 || H <= 0 {
+			return
+		}
+		images.picture P = images.load Wallpaper
+		double Scale = (double)W / (double)P.width
+		if (double)H / (double)P.height > Scale {
+			Scale = (double)H / (double)P.height
+		}
+		int CutW = (int)((double)W / Scale + 0.5)
+		int CutH = (int)((double)H / Scale + 0.5)
+		CutW = CutW > P.width ? P.width : CutW
+		CutH = CutH > P.height ? P.height : CutH
+		int FromX = (P.width - CutW) / 2
+		int FromY = (P.height - CutH) / 2
+		images.picture Cut = P.cropped FromX, FromY, CutW, CutH
+		images.picture Small = Cut.scaled W / 8, H / 8
+		images.picture Soft = Small.blurred 4
+		Ready = Soft.scaled W, H
+	}
+
+	// across, as the card shakes
+	double shake {
+		if ShakeFrom == 0 {
+			return 0.0
+		}
+		long Since = look.now_ms - ShakeFrom
+		if Since > 400 {
+			ShakeFrom = 0
+			return 0.0
+		}
+		double T = (double)Since / 400.0
+		return 12.0 * (1.0 - T) * ((int)(T * 12.0) % 2 == 0 ? 1.0 : -1.0)
+	}
+
+	void draw {
+		if C.width != ReadyWidth || C.height != ReadyHeight {
+			make_ready C.width, C.height
+		}
+		C.fill_with DESKTOP
+		if !Ready.is_empty {
+			C.picture 0, 0, Ready
+			C.set_color "@background/55"
+			C.fill_rectangle 0, 0, C.width, C.height
+		}
+		double Middle = (double)C.width / 2.0
+		// the time, and the day
+		date_time Now = dates.now
+		str Clock = Now.format "hh:mm"
+		str Day = Now.format "dddd d mmmm"
+		double Top = (double)C.height / 2.0 - 240.0
+		Top = Top < 24.0 ? 24.0 : Top
+		C.set_font "Sans Bold 72"
+		C.set_color TEXT
+		look.write_centered C, Middle, Top - 20.0, Clock
+		C.set_font "Sans 18"
+		C.set_color SUBTEXT
+		look.write_centered C, Middle, Top + 76.0, Day
+		C.part "text", Clock + ", " + Day, Middle - 200.0, Top - 20.0, 400.0, 120.0
+		// the card: your initial and name, and the password
+		double W = 380.0
+		double X = Middle - W / 2.0 + shake
+		double Y = Top + 140.0
+		look.card_at C, X, Y, W, 72.0
+		C.set_color ACCENT
+		C.fill_circle X + 36.0, Y + 36.0, 22.0
+		C.set_color ON_ACCENT
+		C.set_font "Sans Bold 18"
+		str Letter = Name[0 to 0].upper
+		look.write_centered C, X + 36.0, Y + 24.0, Letter
+		C.set_color TEXT
+		C.set_font "Sans Bold 15"
+		C.write X + 72.0, Y + 16.0, look.fitted(C, Name, W - 88.0)
+		C.set_color SUBTEXT
+		C.set_font "Sans 12"
+		C.write X + 72.0, Y + 38.0, "Locked"
+		C.part "text", Name + ": locked", X, Y, W, 72.0
+		double Ey = Y + 80.0
+		C.set_color CARD
+		C.fill_round_rectangle X, Ey, W, 52.0, look.card_radius
+		C.set_color Said.length > 0 && ShakeFrom > 0 ? DANGER : ACCENT
+		C.set_line_width 1.0
+		C.round_rectangle X + 0.5, Ey + 0.5, W - 1.0, 51.0, look.card_radius
+		look.icon C, "lock", X + 16.0, Ey + 17.0, 18.0, SUBTEXT
+		int Entry = C.part "entry", "Your password", X, Ey, W, 52.0
+		C.part_detail Entry, Typed.length == 0 ? "nothing typed" : "typed"
+		C.focus_part Entry
+		C.set_font "Sans 15"
+		if Checking {
+			C.set_color SUBTEXT
+			C.write X + 46.0, Ey + 16.0, "Checking…"
+		} else if Typed.length == 0 {
+			C.set_color SUBTEXT
+			C.write X + 52.0, Ey + 16.0, "Your password"
+			C.set_color TEXT
+			C.fill_rectangle X + 46.0, Ey + 15.0, 2, 22
+		} else {
+			// (a dot a letter, not a byte)
+			int Letters = 0
+			for i in Typed.length {
+				if !look.inside_a_letter(Typed, (long)i) {
+					Letters++
+				}
+			}
+			str Dots = "●".repeat Letters > 24 ? 24 : Letters
+			C.set_color TEXT
+			C.write X + 46.0, Ey + 16.0, Dots
+			C.fill_rectangle X + 47.0 + C.text_width(Dots), Ey + 15.0, 2, 22
+		}
+		if Said.length > 0 {
+			C.set_font "Sans 13"
+			double Sw = C.text_width(Said) + 32.0
+			look.card_at C, Middle - Sw / 2.0, Ey + 60.0, Sw, 36.0
+			C.set_color DANGER
+			look.write_centered C, Middle, Ey + 70.0, Said
+			C.part "status", Said, Middle - Sw / 2.0, Ey + 60.0, Sw, 36.0
+		}
+	}
+}
+
+// cablock: a lock on every screen; 0 once it's unlocked, 1 if it couldn't lock
+int lock.run {
+	bool Script = shell.has "CABBY_GUI_SCRIPT"
+	list str Each = gui.screens
+	if Each.length == 0 {
+		Each.add ""
+	}
+	str Paper = lock.wallpaper
+	lock_screen Main
+	Main.Screen = Each[0].copy
+	Main.Wallpaper = Paper.copy
+	Main.show
+	if !Script && !gui.locked {
+		stderr println "cablock: the screen can't be locked: another lock program has it, or this isn't a Wayland compositor that locks (ext-session-lock)"
+		return 1
+	}
+	list lock_screen Others
+	for i in 1 to Each.length - 1 {
+		lock_screen L
+		L.Screen = Each[i].copy
+		L.Wallpaper = Paper.copy
+		Others.add L
+	}
+	for i in Others.length {
+		Others[i].show
+	}
+	Main.run
+	return 0
+}

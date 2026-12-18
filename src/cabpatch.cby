@@ -108,6 +108,21 @@ void cabpatch.unbind const str &Keys {
 }
 
 // a program started ("waybar", "foot -e htop"), through the shell
+// the screen locked: Cabpatch's lock program (cablock, or its
+// lock_command's), or cablock itself with an older Cabpatch
+void cabpatch.lock {
+	list str Test = {"test", "-S", socket_path}
+	if shell.program_status(Test) != 0 {
+		// (no Cabpatch: Sway, say)
+		shell.program_status({"sh", "-c", "(cablock || swaylock -f) >/dev/null 2>&1 &"})
+		return
+	}
+	str Said = cabpatch.run "lock"
+	if Said.trim.length > 0 {
+		cabpatch.spawn "cablock || swaylock -f"
+	}
+}
+
 void cabpatch.spawn const str &Command {
 	set "spawn " + Command
 }

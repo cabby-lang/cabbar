@@ -1,0 +1,171 @@
+// osd.cby -- `cabbar osd volume up` (down, mute), `cabbar osd brightness
+// up` (down): the sound or the screen's brightness changed, and a card
+// near the bottom of the screen saying how it is now, for a second and a
+// half: an icon, a bar, the level. Cabpatch's sound and brightness keys
+// start it.
+//
+// Pressed again while a card's showing, the new one changes the level and
+// tells the one showing (a file in the runtime folder, touched), which
+// shows it and stays a while longer; so a key held down is one card,
+// moving, not a pile of them.
+
+use gui
+use files
+use shell
+use os
+use time
+use volume
+use brightness
+use local look
+
+const int OSD_WIDTH = 320
+const int OSD_HEIGHT = 56
+const long OSD_SHOWN_MS = 1500
+
+str osd.mark {
+	str Dir = shell.has("XDG_RUNTIME_DIR") ? shell.get("XDG_RUNTIME_DIR") : "/tmp"
+	return Dir + "/cabbar-osd.pid"
+}
+
+// (touched to tell the card showing that it's changed again)
+str osd.poke {
+	return osd.mark + ".again"
+}
+
+// the change asked for done: What "volume" or "brightness", How "up",
+// "down" or "mute"; false if it couldn't be
+bool osd.change const str &What, const str &How {
+	if What == "volume" {
+		if How == "mute" {
+			return volume.muted ? volume.unmute : volume.mute
+		}
+		if volume.muted {
+			volume.unmute
+		}
+		return How == "up" ? volume.up(5) : volume.down(5)
+	}
+	if What == "brightness" {
+		if !brightness.can_set {
+			return false
+		}
+		return How == "up" ? brightness.up(5) : brightness.down(5)
+	}
+	return false
+}
+
+object osd_card : gui.window {
+	gui.canvas C
+	str What                 // "volume", "brightness"
+	int Level
+	bool Muted
+	long Until               // when it goes (ms)
+	str Poked                // what the poke file said, when last looked at
+
+	void build {
+		set_title "cabbar-osd"
+		set_panel "bottom"
+		set_layer "overlay"
+		set_margins 0, 0, 96, 0
+		set_room 0
+		set_keyboard "none"
+		set_background "transparent"
+		set_size OSD_WIDTH, OSD_HEIGHT
+		C = add_canvas 0, 0
+		C.on_draw draw
+		every time.milliseconds(60), tick
+		read_level
+		Until = look.now_ms + OSD_SHOWN_MS
+		Poked = poke_said
+	}
+
+	void read_level {
+		if What == "volume" {
+			Level = volume.level
+			Muted = volume.muted
+		} else {
+			Level = brightness.level
+			Muted = false
+		}
+	}
+
+	// (each one telling it writes its own number there)
+	str poke_said {
+		if !files.exists(osd.poke) {
+			return ""
+		}
+		str Said = files.read osd.poke else {
+			return ""
+		}
+		return Said
+	}
+
+	void tick {
+		str Now = poke_said
+		if Now != Poked {
+			Poked = Now
+			read_level
+			Until = look.now_ms + OSD_SHOWN_MS
+			C.redraw
+		}
+		if look.now_ms > Until {
+			close
+		}
+	}
+
+	void draw {
+		C.fill_with "transparent"
+		double W = (double)C.width
+		double H = (double)C.height
+		look.card_at C, 0.0, 0.0, W, H
+		str Icon = What == "brightness" ? "brightness" : Muted || Level == 0 ? "muted" : "volume"
+		look.icon C, Icon, 18.0, H / 2.0 - 10.0, 20.0, Muted ? FAINT : TEXT
+		// the bar, and the level
+		double Bx = 54.0
+		double Bw = W - Bx - 64.0
+		int Shown = Level < 0 ? 0 : Level > 100 ? 100 : Level
+		C.set_color TRACK
+		C.fill_round_rectangle Bx, H / 2.0 - 3.0, Bw, 6.0, 3.0
+		C.set_color Muted ? FAINT : ACCENT
+		C.fill_round_rectangle Bx, H / 2.0 - 3.0, Bw * (double)Shown / 100.0, 6.0, 3.0
+		C.set_font "Sans Bold 13"
+		C.set_color Muted ? FAINT : TEXT
+		str Said = Muted ? "Off" : Level < 0 ? "?" : Shown.text + "%"
+		C.write W - 52.0, H / 2.0 - 9.0, Said
+		str Name = What == "brightness" ? "Brightness" : "Volume"
+		C.part "progress", Name + ": " + Said, 0.0, 0.0, W, H
+	}
+}
+
+// cabbar osd WHAT HOW: changed, and shown (or the card showing told)
+int osd.run const str &What, const str &How {
+	if What != "volume" && What != "brightness" {
+		stderr println "cabbar osd volume up|down|mute, or cabbar osd brightness up|down"
+		return 2
+	}
+	if !osd.change(What, How) {
+		stderr println "cabbar osd: the " + What + " can't be set here"
+		return 1
+	}
+	// (a card showing already: told, and that's all)
+	if files.exists osd.mark {
+		str Was = files.read osd.mark else ""
+		long Pid = Was.trim.is_int ? Was.trim.to_int : 0
+		str Its = "/proc/" + Pid.text + "/cmdline"
+		if Pid > 0 && Pid != os.pid && os.running(Pid) && files.exists(Its) {
+			str Line = files.read Its else ""
+			if Line.contains("osd") && Line.contains(What) {
+				files.write osd.poke, os.pid.text + "\n" else {
+				}
+				return 0
+			}
+		}
+	}
+	files.write osd.mark, os.pid.text + "\n" else {
+	}
+	osd_card Card
+	Card.What = What.copy
+	Card.run
+	files.delete osd.mark else {
+	}
+	return 0
+}

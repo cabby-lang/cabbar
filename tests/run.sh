@@ -189,6 +189,39 @@ nostyle menu "key s; key h; $(shot menu)" >/dev/null
 nostyle "menu --session" "$(shot menu-session)" >/dev/null
 nostyle session "key right; $(shot session)" >/dev/null
 echo "ok   the minimal bar, the menu (of programs, and the session's), and the session"
+# the lock screen: in a script, a window that takes CABLOCK_TEST_PASSWORD
+# (never PAM's): a wrong one said so, the right one unlocking
+out=$(CABLOCK_TEST_PASSWORD="Opa-λ1" nostyle lock "$(shot lock) text not it; press-key Return; wait 100; $(shot lock-wrong) wait 500; text Opa-λ1; press-key Return; wait 100;")
+echo "$out" | grep -q "^unlocked$" || fail "the lock screen: the right password, unlocked: $out"
+echo "ok   the lock screen: a wrong password, then the right one"
+# a picture of the screen: chosen, the whole screen (said, not taken: a
+# script's); and Escape, none
+out=$(nostyle shot "$(shot shot) press 1 560 697; wait 50; $(shot shot-screen) press 1 400 300; wait 50;")
+echo "$out" | grep -q "^shot: " || fail "cabbar shot: the screen, chosen: $out"
+out=$(nostyle shot "key escape; wait 50;")
+echo "$out" | grep -q "^shot: " && fail "cabbar shot: Escape, none: $out"
+echo "ok   cabbar shot: the screen chosen, and Escape"
+# the sound changed and shown (a pretend wpctl)
+mkdir -p "$XDG_RUNTIME_DIR/bin"
+cat >"$XDG_RUNTIME_DIR/bin/wpctl" <<'WPCTL'
+#!/bin/sh
+S=$XDG_RUNTIME_DIR/sound
+[ -f "$S" ] || echo "0.40 0" >"$S"
+read -r V M <"$S"
+case $1 in
+get-volume) if [ "$M" = 1 ]; then echo "Volume: $V [MUTED]"; else echo "Volume: $V"; fi ;;
+set-volume) echo "$3 $M" >"$S" ;;
+set-mute) echo "$V $3" >"$S" ;;
+esac
+WPCTL
+chmod +x "$XDG_RUNTIME_DIR/bin/wpctl"
+PATH=$XDG_RUNTIME_DIR/bin:$PATH nostyle "osd volume up" "$(shot osd)" >/dev/null
+grep -q "^0.45 0$" "$XDG_RUNTIME_DIR/sound" || fail "cabbar osd volume up: 5 louder: $(cat "$XDG_RUNTIME_DIR/sound")"
+PATH=$XDG_RUNTIME_DIR/bin:$PATH nostyle "osd volume mute" "" >/dev/null
+grep -q "^0.45 1$" "$XDG_RUNTIME_DIR/sound" || fail "cabbar osd volume mute: $(cat "$XDG_RUNTIME_DIR/sound")"
+rm -f "$XDG_RUNTIME_DIR/bin/wpctl"
+echo "ok   cabbar osd: the sound louder, and muted, shown"
+
 
 # ---- 2. the notification server, on a bus of its own
 if command -v dbus-run-session >/dev/null && command -v gdbus >/dev/null; then
@@ -336,4 +369,19 @@ msg workspace 2 >/dev/null
 sleep 0.5
 kill -0 "$(pgrep -f "$CABBAR" | head -1)" 2>/dev/null || fail "cabbar carries on as workspaces change"
 echo "ok   cabbar told of changes, and carrying on"
+
+# locked, for real (ext-session-lock); a second can't lock, and says so;
+# the first killed, it's still locked (last: it can't be unlocked here,
+# with no password to give)
+msg spawn "$CABBAR" lock >/dev/null
+wait_until "locked?" '^locked$'
+[ -n "$SHOTS" ] && command -v grim >/dev/null && grim "$SHOTS/locked.png" 2>/dev/null || true
+if "$CABBAR" lock 2>"$XDG_RUNTIME_DIR/second"; then
+	fail "a second cablock: it can't lock too"
+fi
+grep -q "can't be locked" "$XDG_RUNTIME_DIR/second" || fail "a second cablock says why: $(cat "$XDG_RUNTIME_DIR/second")"
+pkill -f "$CABBAR lock" || true
+sleep 0.5
+[ "$(msg "locked?")" = locked ] || fail "cablock killed: still locked: $(msg "locked?")"
+echo "ok   cablock: locked, a second one refused, and still locked once it's killed"
 echo "all passed"

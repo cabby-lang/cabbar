@@ -474,7 +474,7 @@ list str plain.ordered {
 // a session's choice done
 void plain.session const str &Choice {
 	if Choice == "lock" {
-		cabpatch.spawn "swaylock -f -c 000000"
+		cabpatch.lock
 	} else if Choice == "log out" {
 		cabpatch.run "exit"
 	} else if Choice == "restart" {

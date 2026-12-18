@@ -9,7 +9,7 @@ drawn in lines of one weight.
 
 ## Building
 
-Cabby 1.93.0 or newer (its gui windows as panels, which change size
+Cabby 1.94.0 or newer (its gui windows as panels, which change size
 while they show, SVG icons, screens read and keys typed), with SDL 3:
 
 ```
@@ -111,7 +111,7 @@ and the screen's brightness as sliders (drag them, click them, or turn
 the wheel over them; the speaker icon mutes); what's playing, with its
 buttons (any MPRIS player: Spotify, Firefox, mpv...); the battery (or
 how long it's been on), the processor, the memory and the disk; what's
-printing; and Settings (Cabpatch's config.cby), Lock (`swaylock`), Log
+printing; and Settings (Cabpatch's config.cby), Lock (cablock, below), Log
 out, Restart and Power off, the last three asked twice. It's as high as
 what it has to show.
 
@@ -167,6 +167,25 @@ side:
   typed, as a command), Escape to close.
 * `cabbar menu --session`: the same, of lock, log out, restart and power
   off.
+* `cabbar lock`, installed as `cablock` too: the screen locked, as
+  swaylock does, in Cabgreet's look: your wallpaper blurred, the time and
+  the date, your initial and name, and your password typed on a card
+  (checked as logging in checks it: PAM's `cablock` service, which `make
+  install` writes as `/etc/pam.d/cablock`). Wrong, the card shakes; right,
+  it's unlocked. Cabpatch starts it after five minutes left alone, before
+  the computer sleeps, and at Alt+Escape (`cabpatch.idle`); it locks with
+  any compositor that has ext-session-lock (Sway's too). If it dies, the
+  screens stay locked, and another lock program can take over.
+* `cabbar osd volume up` (`down`, `mute`), `cabbar osd brightness up`
+  (`down`): the sound or the brightness changed, and a card near the
+  bottom of the screen showing it for a moment. Pressed again while it
+  shows, the same card moves. Cabpatch's sound and brightness keys run it.
+* `cabbar shot`, installed as `cabshot` too: a picture of the screen.
+  Over the screen, a card: Area (drag across it), Window (click one),
+  Screen; Escape takes none. `cabbar shot screen` takes the whole screen
+  at once (Print; Shift+Print is the chooser). Taken by grim, saved in
+  Pictures/Screenshots, copied if wl-copy's here, and a notification says
+  so.
 
 Cabpatch's first start asks which style (or `cabpatch --style minimal`,
 `--style cabby`), and writes a config.cby that starts the right ones.
