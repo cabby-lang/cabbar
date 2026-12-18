@@ -176,6 +176,16 @@ side:
   the computer sleeps, and at Alt+Escape (`cabpatch.idle`); it locks with
   any compositor that has ext-session-lock (Sway's too). If it dies, the
   screens stay locked, and another lock program can take over.
+* `cabbar osd volume up` (`down`, `mute`), `cabbar osd brightness up`
+  (`down`): the sound or the brightness changed, and a card near the
+  bottom of the screen showing it for a moment. Pressed again while it
+  shows, the same card moves. Cabpatch's sound and brightness keys run it.
+* `cabbar shot`, installed as `cabshot` too: a picture of the screen.
+  Over the screen, a card: Area (drag across it), Window (click one),
+  Screen; Escape takes none. `cabbar shot screen` takes the whole screen
+  at once (Print; Shift+Print is the chooser). Taken by grim, saved in
+  Pictures/Screenshots, copied if wl-copy's here, and a notification says
+  so.
 
 Cabpatch's first start asks which style (or `cabpatch --style minimal`,
 `--style cabby`), and writes a config.cby that starts the right ones.

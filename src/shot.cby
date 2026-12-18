@@ -1,0 +1,320 @@
+// shot.cby -- `cabbar shot`: a picture of the screen (cabshot). Over the
+// screen worked on, the screen a little darker and a card along the
+// bottom: Area (drag across what you want), Window (click one), Screen
+// (click anywhere); Escape, or Cancel, takes none. `cabbar shot screen`
+// takes the whole screen at once, with nothing shown first.
+//
+// The picture's taken by grim (Cabpatch's screencopy, as Sway's), saved
+// in Pictures/Screenshots ("Screenshot 2026-12-18 12-31-05.png"), copied
+// to the clipboard if wl-copy's here, and a notification says where.
+
+use gui
+use files
+use directories
+use shell
+use dates
+use dbus
+use processes
+use local look
+use local cabpatch
+
+const int SHOT_AREA = 0
+const int SHOT_WINDOW = 1
+const int SHOT_SCREEN = 2
+
+// a rectangle on the desktop, as grim's -g takes it: "x,y wxh"
+struct shot_box {
+	int X
+	int Y
+	int Width
+	int Height
+}
+
+// where screenshots go: Pictures/Screenshots (made if it isn't there)
+str shot.folder {
+	list str Ask = {"sh", "-c", "xdg-user-dir PICTURES 2>/dev/null"}
+	str Said = shell.run_program(Ask).trim
+	str Pictures = Said.length > 0 && Said != directories.home ? Said : directories.home + "/Pictures"
+	str Folder = Pictures + "/Screenshots"
+	if !directories.exists(Folder) {
+		directories.make Folder
+	}
+	return Folder
+}
+
+// the screen worked on: its name, and where it is ("" and 0s: none said)
+list str shot.screen {
+	for Line in cabpatch.screens {
+		list str W = Line.split " "
+		if Line.ends_with(" focused") && W.length >= 5 {
+			return W
+		}
+	}
+	list str None
+	return None
+}
+
+// grim run (after Wait seconds: what was over the screen gone), the
+// picture saved, copied and said; Where is grim's -g or -o, as written
+int shot.take const str &Where, const str &Wait {
+	str Folder = shot.folder
+	str File = Folder + "/Screenshot " + dates.now.format("yyyy-mm-dd hh-nn-ss") + ".png"
+	str Quoted = "'" + File.replace("'", "'\\''") + "'"
+	str Command = "sleep " + Wait + "; grim " + Where + " " + Quoted
+	Command += " && { command -v wl-copy >/dev/null && wl-copy --type image/png < " + Quoted + " || true; }"
+	process P
+	P.start Command
+	P.wait
+	if P.status != 0 || !files.exists(File) {
+		stderr println "cabbar shot: grim couldn't take it (is grim installed?)"
+		return 1
+	}
+	dbus.bus Bus = dbus.try_session
+	if Bus.is_open {
+		str Copied = shell.program_status({"sh", "-c", "command -v wl-copy >/dev/null"}) == 0 ? ", and copied" : ""
+		dbus.notify "Screenshot taken", "Saved in " + Folder.replace(directories.home, "~") + Copied
+	}
+	println File
+	return 0
+}
+
+object shot_chooser : gui.window {
+	gui.canvas C
+	str Screen                // the screen it's over
+	int ScreenX               // where that is on the desktop
+	int ScreenY
+	int Mode = SHOT_AREA
+	bool Dragging
+	double FromX
+	double FromY
+	double ToX
+	double ToY
+	list shot_box Windows     // the windows shown, on the desktop
+	int Over = -1             // the window under the pointer
+	str Chosen                // what's to be taken: grim's -g or -o ("": none)
+
+	void build {
+		set_title "cabbar-shot"
+		set_panel "all"
+		set_layer "overlay"
+		set_room -1
+		set_keyboard "always"
+		set_background "transparent"
+		if Screen.length > 0 {
+			str On = Screen.copy
+			set_screen On
+		}
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_mouse_move moved
+		C.on_release let_go
+		on_key typed
+		find_windows
+	}
+
+	// the windows on the workspace shown: msg windows' lines, "app ws x y w h ..."
+	void find_windows {
+		int Shown = cabpatch.current_workspace
+		for Line in cabpatch.windows {
+			list str W = Line.split " "
+			if W.length < 6 || !W[1].is_int || W[1].to_int != Shown {
+				continue
+			}
+			shot_box B
+			B.X = W[2].to_int
+			B.Y = W[3].to_int
+			B.Width = W[4].to_int
+			B.Height = W[5].to_int
+			Windows.add B
+		}
+	}
+
+	// the toolbar's card: where it is
+	double bar_x {
+		return ((double)C.width - 420.0) / 2.0
+	}
+
+	double bar_y {
+		return (double)C.height - 96.0
+	}
+
+	bool in_bar double X, double Y {
+		return X >= bar_x && X < bar_x + 420.0 && Y >= bar_y && Y < bar_y + 52.0
+	}
+
+	void draw {
+		C.fill_with "@background/35"
+		double Mx = (double)C.mouse_x
+		double My = (double)C.mouse_y
+		bool Big = Dragging && (FromX - ToX > 3.0 || ToX - FromX > 3.0) && (FromY - ToY > 3.0 || ToY - FromY > 3.0)
+		if Mode == SHOT_AREA && Big {
+			double X = FromX < ToX ? FromX : ToX
+			double Y = FromY < ToY ? FromY : ToY
+			double W = FromX < ToX ? ToX - FromX : FromX - ToX
+			double H = FromY < ToY ? ToY - FromY : FromY - ToY
+			C.set_color ACCENT
+			C.set_line_width 2.0
+			C.rectangle X, Y, W, H
+			C.set_color "@accent/15"
+			C.fill_rectangle X, Y, W, H
+			C.set_font "Sans Bold 12"
+			C.set_color TEXT
+			int Wi = (int)W
+			int He = (int)H
+			C.write X + 6.0, Y + H + 6.0, Wi.text + " × " + He.text
+		} else if Mode == SHOT_WINDOW && Over >= 0 {
+			shot_box B = Windows[Over]
+			double X = (double)(B.X - ScreenX)
+			double Y = (double)(B.Y - ScreenY)
+			C.set_color "@accent/20"
+			C.fill_rectangle X, Y, (double)B.Width, (double)B.Height
+			C.set_color ACCENT
+			C.set_line_width 3.0
+			C.rectangle X, Y, (double)B.Width, (double)B.Height
+		} else if Mode == SHOT_SCREEN {
+			C.set_color ACCENT
+			C.set_line_width 4.0
+			C.rectangle 2.0, 2.0, (double)C.width - 4.0, (double)C.height - 4.0
+		}
+		// the card: Area, Window, Screen, Cancel
+		double X = bar_x
+		double Y = bar_y
+		look.card_at C, X, Y, 420.0, 52.0
+		list str Names = {"Area", "Window", "Screen", "Cancel"}
+		for i in 4 {
+			double Bx = X + 8.0 + 101.0 * (double)i
+			bool On = (int)i == Mode
+			bool Under = !in_bar(Mx, My) ? false : Mx >= Bx && Mx < Bx + 97.0
+			str Fill = On ? ACCENT.copy : Under ? BORDER.copy : CARD.copy
+			look.button C, Bx, Y + 10.0, 97.0, Names[i], Fill, On ? ON_ACCENT : TEXT
+			int Part = C.part i < 3 ? "toggle" : "button", Names[i], Bx, Y + 10.0, 97.0, 32.0
+			if i < 3 {
+				C.part_selected Part, On
+			}
+		}
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		str Hint = Mode == SHOT_AREA ? "Drag across what you want" : Mode == SHOT_WINDOW ? "Click a window" : "Click to take the whole screen"
+		str Said = Hint + " · Escape: none"
+		double Middle = (double)C.width / 2.0
+		double Hw = C.text_width(Said) + 28.0
+		look.card_at C, Middle - Hw / 2.0, Y - 40.0, Hw, 30.0
+		look.write_centered C, Middle, Y - 33.0, Said
+	}
+
+	void clicked {
+		double X = (double)C.mouse_x
+		double Y = (double)C.mouse_y
+		if in_bar X, Y {
+			int I = (int)((X - bar_x - 8.0) / 101.0)
+			if I == 3 {
+				close
+			} else if I >= 0 && I < 3 {
+				Mode = I
+				Over = -1
+			}
+			C.redraw
+			return
+		}
+		if Mode == SHOT_AREA {
+			Dragging = true
+			FromX = X
+			FromY = Y
+			ToX = X
+			ToY = Y
+		} else if Mode == SHOT_WINDOW && Over >= 0 {
+			shot_box B = Windows[Over]
+			Chosen = "-g '" + B.X.text + "," + B.Y.text + " " + B.Width.text + "x" + B.Height.text + "'"
+			close
+		} else if Mode == SHOT_SCREEN {
+			Chosen = Screen.length > 0 ? "-o '" + Screen + "'" : " "
+			close
+		}
+		C.redraw
+	}
+
+	void moved {
+		double X = (double)C.mouse_x
+		double Y = (double)C.mouse_y
+		if Dragging {
+			ToX = X
+			ToY = Y
+		} else if Mode == SHOT_WINDOW {
+			Over = -1
+			for i in Windows.length {
+				shot_box B = Windows[i]
+				double Bx = (double)(B.X - ScreenX)
+				double By = (double)(B.Y - ScreenY)
+				if X >= Bx && X < Bx + (double)B.Width && Y >= By && Y < By + (double)B.Height {
+					Over = (int)i
+				}
+			}
+		}
+		C.redraw
+	}
+
+	void let_go {
+		if !Dragging {
+			return
+		}
+		Dragging = false
+		int X = (int)(FromX < ToX ? FromX : ToX)
+		int Y = (int)(FromY < ToY ? FromY : ToY)
+		int W = (int)(FromX < ToX ? ToX - FromX : FromX - ToX)
+		int H = (int)(FromY < ToY ? ToY - FromY : FromY - ToY)
+		if W < 4 || H < 4 {
+			C.redraw
+			return
+		}
+		int Gx = X + ScreenX
+		int Gy = Y + ScreenY
+		Chosen = "-g '" + Gx.text + "," + Gy.text + " " + W.text + "x" + H.text + "'"
+		close
+	}
+
+	void typed {
+		str K = key
+		if K == "escape" {
+			close
+		} else if K == "a" {
+			Mode = SHOT_AREA
+		} else if K == "w" {
+			Mode = SHOT_WINDOW
+		} else if K == "s" || K == "enter" && Mode == SHOT_SCREEN {
+			Mode = SHOT_SCREEN
+			if K == "enter" {
+				Chosen = Screen.length > 0 ? "-o '" + Screen + "'" : " "
+				close
+			}
+		}
+		C.redraw
+	}
+}
+
+// cabbar shot [screen]: chosen, or the whole screen at once; then taken
+int shot.run bool Now {
+	list str Here = shot.screen
+	str Name = Here.length > 0 ? Here[0].copy : ""
+	if Now {
+		str Whole = Name.length > 0 ? "-o '" + Name + "'" : ""
+		return shot.take Whole, "0"
+	}
+	shot_chooser Chooser
+	Chooser.Screen = Name.copy
+	if Here.length >= 3 {
+		Chooser.ScreenX = Here[1].to_int
+		Chooser.ScreenY = Here[2].to_int
+	}
+	Chooser.run
+	if Chooser.Chosen.length == 0 {
+		return 0
+	}
+	if shell.has "CABBY_GUI_SCRIPT" {
+		// (a test's: what would be taken, said, and nothing taken)
+		println "shot: " + Chooser.Chosen.trim
+		return 0
+	}
+	str Where = Chooser.Chosen.trim
+	return shot.take Where, "0.2"
+}

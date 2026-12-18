@@ -48,6 +48,8 @@ use local control
 use local plain
 use local session
 use local lock
+use local osd
+use local shot
 use local wallpaper
 use local catcher
 use local weather
@@ -1178,6 +1180,19 @@ int main int Argc, str Argv[] {
 	// `cabbar lock` (`cablock`): the screen locked
 	if Argc >= 2 && Argv[1] == "lock" || Me.ends_with("cablock") {
 		return lock.run
+	}
+	// `cabbar shot` (`cabshot`): a picture of the screen, or of a part
+	if Argc >= 2 && Argv[1] == "shot" || Me.ends_with("cabshot") {
+		bool Now = Argc >= 2 && Argv[Argc - 1] == "screen"
+		return shot.run Now
+	}
+	// `cabbar osd volume up`: the sound changed, and shown
+	if Argc >= 2 && Argv[1] == "osd" {
+		if Argc < 4 {
+			stderr println "cabbar osd volume up|down|mute, or cabbar osd brightness up|down"
+			return 2
+		}
+		return osd.run Argv[2], Argv[3]
 	}
 	if Argc >= 2 && Argv[1] == "weather" {
 		return weather.fetch

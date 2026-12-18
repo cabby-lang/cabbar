@@ -194,6 +194,33 @@ echo "ok   the minimal bar, the menu (of programs, and the session's), and the s
 out=$(CABLOCK_TEST_PASSWORD="Opa-λ1" nostyle lock "$(shot lock) text not it; press-key Return; wait 100; $(shot lock-wrong) wait 500; text Opa-λ1; press-key Return; wait 100;")
 echo "$out" | grep -q "^unlocked$" || fail "the lock screen: the right password, unlocked: $out"
 echo "ok   the lock screen: a wrong password, then the right one"
+# a picture of the screen: chosen, the whole screen (said, not taken: a
+# script's); and Escape, none
+out=$(nostyle shot "$(shot shot) press 1 560 697; wait 50; $(shot shot-screen) press 1 400 300; wait 50;")
+echo "$out" | grep -q "^shot: " || fail "cabbar shot: the screen, chosen: $out"
+out=$(nostyle shot "key escape; wait 50;")
+echo "$out" | grep -q "^shot: " && fail "cabbar shot: Escape, none: $out"
+echo "ok   cabbar shot: the screen chosen, and Escape"
+# the sound changed and shown (a pretend wpctl)
+mkdir -p "$XDG_RUNTIME_DIR/bin"
+cat >"$XDG_RUNTIME_DIR/bin/wpctl" <<'WPCTL'
+#!/bin/sh
+S=$XDG_RUNTIME_DIR/sound
+[ -f "$S" ] || echo "0.40 0" >"$S"
+read -r V M <"$S"
+case $1 in
+get-volume) if [ "$M" = 1 ]; then echo "Volume: $V [MUTED]"; else echo "Volume: $V"; fi ;;
+set-volume) echo "$3 $M" >"$S" ;;
+set-mute) echo "$V $3" >"$S" ;;
+esac
+WPCTL
+chmod +x "$XDG_RUNTIME_DIR/bin/wpctl"
+PATH=$XDG_RUNTIME_DIR/bin:$PATH nostyle "osd volume up" "$(shot osd)" >/dev/null
+grep -q "^0.45 0$" "$XDG_RUNTIME_DIR/sound" || fail "cabbar osd volume up: 5 louder: $(cat "$XDG_RUNTIME_DIR/sound")"
+PATH=$XDG_RUNTIME_DIR/bin:$PATH nostyle "osd volume mute" "" >/dev/null
+grep -q "^0.45 1$" "$XDG_RUNTIME_DIR/sound" || fail "cabbar osd volume mute: $(cat "$XDG_RUNTIME_DIR/sound")"
+rm -f "$XDG_RUNTIME_DIR/bin/wpctl"
+echo "ok   cabbar osd: the sound louder, and muted, shown"
 
 
 # ---- 2. the notification server, on a bus of its own

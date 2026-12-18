@@ -5,7 +5,7 @@
 #   make test       its panels by a script, the notification server, and
 #                   Cabpatch with no screen, cabbar its bar (needs cabpatch and foot)
 #   make install    into $(PREFIX)/bin (/usr/local/bin), with cablock (cabbar
-#                   lock) beside it, and its PAM service (/etc/pam.d/cablock,
+#                   lock) and cabshot (cabbar shot) beside it, and its PAM service (/etc/pam.d/cablock,
 #                   as swaylock's: logging in's rules)
 #   make uninstall  takes it out again
 #
@@ -31,6 +31,7 @@ test: cabbar
 install: cabbar
 	install -Dm755 cabbar $(DESTDIR)$(PREFIX)/bin/cabbar
 	ln -sf cabbar $(DESTDIR)$(PREFIX)/bin/cablock
+	ln -sf cabbar $(DESTDIR)$(PREFIX)/bin/cabshot
 	@if [ ! -f $(DESTDIR)/etc/pam.d/cablock ]; then \
 		mkdir -p $(DESTDIR)/etc/pam.d; \
 		if [ -f /etc/debian_version ]; then echo "@include common-auth" > $(DESTDIR)/etc/pam.d/cablock; \
@@ -39,7 +40,7 @@ install: cabbar
 	fi
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/cabbar $(DESTDIR)$(PREFIX)/bin/cablock
+	rm -f $(DESTDIR)$(PREFIX)/bin/cabbar $(DESTDIR)$(PREFIX)/bin/cablock $(DESTDIR)$(PREFIX)/bin/cabshot
 
 clean:
 	rm -f cabbar
