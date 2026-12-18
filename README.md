@@ -186,6 +186,11 @@ side:
   at once (Print; Shift+Print is the chooser). Taken by grim, saved in
   Pictures/Screenshots, copied if wl-copy's here, and a notification says
   so.
+* `cabbar pick-screen`: which screen to share, for the desktop portal
+  (xdg-desktop-portal-wlr: a video call, a browser sharing the screen). A
+  card on each screen, lit round its edge: Share prints that screen's name,
+  Cancel or Escape nothing. With one screen, that one, with nothing shown.
+  Cabpatch's `make install` makes it the portal's chooser in its session.
 
 Cabpatch's first start asks which style (or `cabpatch --style minimal`,
 `--style cabby`), and writes a config.cby that starts the right ones.
