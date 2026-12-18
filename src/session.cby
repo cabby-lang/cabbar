@@ -105,7 +105,7 @@ object session : gui.window {
 		int I = Chosen
 		close
 		if I == 0 {
-			cabpatch.spawn "swaylock -f -c 11111b"
+			cabpatch.lock
 		} else if I == 1 {
 			cabpatch.run "exit"
 		} else if I == 2 {
