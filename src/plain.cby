@@ -23,6 +23,7 @@ use dbus
 use local cabpatch
 use local keyhelp
 use local session
+use local polkit
 
 const int PLAIN_HIGH = 24
 const str PLAIN_FONT = "Mono 10"
@@ -74,6 +75,7 @@ object plain_bar : gui.window {
 	process StatusWatch
 	process Watch
 	bool First               // the first screen's: it keeps the menu, and answers `cabbar menu`
+	polkit_card Polkit       // the password a program asks for (the first bar's)
 	dbus.bus Bus
 	plain_menu Menu
 	keyhelp Keys
@@ -101,6 +103,7 @@ object plain_bar : gui.window {
 		StatusWatch.start "\"$CABBAR\" status & read -r Done; kill $! 2>/dev/null"
 		if First {
 			serve
+			Polkit.start
 		}
 	}
 

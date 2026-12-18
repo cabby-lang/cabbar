@@ -9,7 +9,7 @@ drawn in lines of one weight.
 
 ## Building
 
-Cabby 1.94.0 or newer (its gui windows as panels, which change size
+Cabby 1.95.0 or newer (its gui windows as panels, which change size
 while they show, SVG icons, screens read and keys typed), with SDL 3:
 
 ```
@@ -191,6 +191,14 @@ side:
   card on each screen, lit round its edge: Share prints that screen's name,
   Cancel or Escape nothing. With one screen, that one, with nothing shown.
   Cabpatch's `make install` makes it the portal's chooser in its session.
+* The password a program asks for when it needs the administrator (polkit:
+  GParted, a software updater, mounting a disk): the first bar is polkit's
+  agent for the session, and shows a card saying what's asked, with the
+  password typed on it (yours, or root's, as polkit says who can allow it;
+  click the line under the message for another). polkit's own helper
+  checks it, never cabbar; wrong, it shakes. Cancel or Escape says no. If
+  another agent's running (polkit-gnome, from a Sway config), that one
+  stays the agent: take its line out to use cabbar's.
 
 Cabpatch's first start asks which style (or `cabpatch --style minimal`,
 `--style cabby`), and writes a config.cby that starts the right ones.

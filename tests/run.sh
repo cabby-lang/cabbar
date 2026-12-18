@@ -209,6 +209,14 @@ if CABBY_GUI_SCRIPT="wait 200; key escape; wait 50; close" env -u SDL_VIDEO_DRIV
 	fail "cabbar pick-screen: Escape ends with 1 (nothing shared)"
 fi
 echo "ok   cabbar pick-screen: Share, and Escape"
+# the password a program asks for (polkit's agent's card, with no polkit:
+# POLKIT_TEST_PASSWORD's): a wrong one said so, the right one allowed;
+# Escape, cancelled
+out=$(POLKIT_TEST_PASSWORD="sesame" nostyle polkit-card "$(shot polkit) text nope; press-key Return; wait 100; $(shot polkit-wrong) wait 500; text sesame; press-key Return; wait 50;")
+echo "$out" | grep -q "^allowed$" || fail "the password card: the right one, allowed: $out"
+out=$(nostyle polkit-card "key escape; wait 50;")
+echo "$out" | grep -q "^cancelled$" || fail "the password card: Escape, cancelled: $out"
+echo "ok   the password card: wrong, then right; and cancelled"
 # the sound changed and shown (a pretend wpctl)
 mkdir -p "$XDG_RUNTIME_DIR/bin"
 cat >"$XDG_RUNTIME_DIR/bin/wpctl" <<'WPCTL'
