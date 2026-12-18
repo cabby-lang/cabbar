@@ -9,7 +9,7 @@
 #                   as swaylock's: logging in's rules)
 #   make uninstall  takes it out again
 #
-# Needs Cabby 1.97.0 or newer (the on-screen keyboard in any layout: gui.layout_keys, type_key_in; D-Bus calls answered later; the lock layer,
+# Needs Cabby 1.99.0 or newer (Cabby's icon theme: the settings library; the on-screen keyboard in any layout: gui.layout_keys, type_key_in; D-Bus calls answered later; the lock layer,
 # secrets.begin_login_check; the
 # look; SVG icons, images.load_fitted; panels that
 # change size while they show, dragging).

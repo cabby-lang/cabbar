@@ -8,6 +8,7 @@
 use files
 use directories
 use shell
+use settings
 
 // the folders icon themes are in, the user's first
 list str icons.bases {
@@ -27,8 +28,13 @@ list str icons.bases {
 	return Bases
 }
 
-// the icon theme chosen: GTK's settings file, else GNOME's setting ("": none)
+// the icon theme chosen: Cabby's own (Cabsettings' Programs page, every
+// Cabby program's), else GTK's settings file, else GNOME's setting ("": none)
 str icons.chosen_theme {
+	str Cabbys = settings.get "cabby", "icons", ""
+	if Cabbys.length > 0 {
+		return Cabbys
+	}
 	list str Places
 	Places.add directories.home + "/.config/gtk-4.0/settings.ini"
 	Places.add directories.home + "/.config/gtk-3.0/settings.ini"
