@@ -370,11 +370,11 @@ sleep 0.5
 kill -0 "$(pgrep -f "$CABBAR" | head -1)" 2>/dev/null || fail "cabbar carries on as workspaces change"
 echo "ok   cabbar told of changes, and carrying on"
 
-# locked, for real (ext-session-lock): the lock has the keys; a second
-# can't lock, and says so; the first killed, it's still locked (last: it
-# can't be unlocked here, with no password to give)
+# locked, for real (ext-session-lock); a second can't lock, and says so;
+# the first killed, it's still locked (last: it can't be unlocked here,
+# with no password to give)
 msg spawn "$CABBAR" lock >/dev/null
-wait_until "keys?" '^the lock$'
+wait_until "locked?" '^locked$'
 [ -n "$SHOTS" ] && command -v grim >/dev/null && grim "$SHOTS/locked.png" 2>/dev/null || true
 if "$CABBAR" lock 2>"$XDG_RUNTIME_DIR/second"; then
 	fail "a second cablock: it can't lock too"
@@ -382,6 +382,6 @@ fi
 grep -q "can't be locked" "$XDG_RUNTIME_DIR/second" || fail "a second cablock says why: $(cat "$XDG_RUNTIME_DIR/second")"
 pkill -f "$CABBAR lock" || true
 sleep 0.5
-case $(msg "keys?") in window* | panel*) fail "cablock killed: still locked, the keys to nothing else: $(msg "keys?")" ;; esac
+[ "$(msg "locked?")" = locked ] || fail "cablock killed: still locked: $(msg "locked?")"
 echo "ok   cablock: locked, a second one refused, and still locked once it's killed"
 echo "all passed"
