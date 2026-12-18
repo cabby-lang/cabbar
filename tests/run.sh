@@ -305,7 +305,8 @@ wait_until layers '^cabbar top 0 0 [0-9]* 48$'
 echo "ok   cabbar: a bar along the top, 48 high ($(msg layers | grep '^cabbar'))"
 
 msg spawn foot --app-id one >/dev/null
-wait_until windows '^one 1 8 56 '
+# (alone on its workspace: no gaps round it, Cabpatch's smart gaps)
+wait_until windows '^one 1 0 48 '
 echo "ok   a window tiled below it"
 
 # the launcher, then the session: one at a time, and the session staying
