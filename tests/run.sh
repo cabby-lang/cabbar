@@ -187,7 +187,7 @@ nostyle() { CABBY_GUI_SCRIPT="wait 200; $2 close" env -u SDL_VIDEO_DRIVER "$CABB
 nostyle minimal "$(shot minimal-bar)" >/dev/null
 nostyle menu "key s; key h; $(shot menu)" >/dev/null
 nostyle "menu --session" "$(shot menu-session)" >/dev/null
-nostyle session "key right; $(shot session)" >/dev/null
+nostyle session "key down; $(shot session)" >/dev/null
 echo "ok   the minimal bar, the menu (of programs, and the session's), and the session"
 # the lock screen: in a script, a window that takes CABLOCK_TEST_PASSWORD
 # (never PAM's): a wrong one said so, the right one unlocking

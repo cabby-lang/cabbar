@@ -143,8 +143,9 @@ so what config.cby binds is there too. Type to find one; Enter does what
 the lit one does; Escape closes it.
 
 **The session** (`cabbar session`): Lock, Log out, Restart and Power
-off, a card each over the dimmed screen; Left and Right choose, Enter does
-it, Escape closes it.
+off, a column of cards as the launcher's (the first where its search is),
+on what's there, with no veil; Up and Down choose, Enter does it, Escape
+or a click outside closes it.
 
 **A wallpaper** (`cabbar wallpaper PICTURE`): the picture behind the
 windows on every screen, as big as covers it. Cabpatch's Cabby style
