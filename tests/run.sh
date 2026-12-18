@@ -342,6 +342,19 @@ if command -v grim >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 	sleep 1
 	! msg layers | grep -q '^cabbar-launcher' || fail "the launcher, asked twice, closed: $(msg layers)"
 	echo "ok   asked again, the session and the launcher close (toggled, not stacked)"
+	# the windows faded behind the launcher, with animations, and staying so
+	msg animations 160 >/dev/null
+	"$CABBAR" launcher || fail "cabbar launcher, to fade behind"
+	wait_until layers '^cabbar-launcher overlay'
+	for after in 0.5 2; do
+		sleep $after
+		[ "$(msg menu_fade | head -1)" = "0.3 0.3" ] || fail "the windows faded behind the launcher after ${after}s: $(msg menu_fade)"
+	done
+	"$CABBAR" launcher
+	sleep 1
+	[ "$(msg menu_fade | head -1)" = "0.3 1.0" ] || fail "the windows solid once it's closed: $(msg menu_fade)"
+	msg animations 0 >/dev/null
+	echo "ok   the windows faded behind the launcher, staying faded, and solid once it's closed"
 	# told by Cabpatch (tell launcher: Super+d in Cabby style), with no program started
 	msg tell launcher else spawn touch "$XDG_RUNTIME_DIR/instead" >/dev/null
 	wait_until layers '^cabbar-launcher overlay'
