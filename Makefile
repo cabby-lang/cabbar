@@ -9,7 +9,8 @@
 #                   as swaylock's: logging in's rules)
 #   make uninstall  takes it out again
 #
-# Needs Cabby 1.94.0 or newer (the lock layer, secrets.begin_login_check; the
+# Needs Cabby 1.95.0 or newer (D-Bus calls answered later; the lock layer,
+# secrets.begin_login_check; the
 # look; SVG icons, images.load_fitted; panels that
 # change size while they show, dragging).
 

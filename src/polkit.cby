@@ -1,0 +1,533 @@
+// polkit.cby -- the password a program asks for when it needs to do
+// something as the computer's administrator (polkit: GParted, a software
+// updater, mounting a disk, Cabsettings' changes to /etc): a card, as
+// cablock's, saying what's asked and by what, with your password typed on
+// it, rather than the program failing for want of one to ask.
+//
+// It's polkit's authentication agent, for this session, on the system bus:
+// the first bar registers it (cabbar's, or the minimal style's), and
+// polkit calls its BeginAuthentication when a program asks. The password's
+// checked by polkit's own helper (polkit-agent-helper-1, which polkit
+// trusts), never here: it's given to the helper as PAM asks for it, and
+// not kept. Polkit's told by the helper; the card closes, or shakes if it
+// was wrong, to try again. Cancel (or Escape) says no.
+//
+// The helper's the setuid program in polkit's folder, or, where polkit
+// runs it from systemd (polkit-agent-helper.socket, polkit 126 on), it's
+// reached through that socket by `cabbar polkit-bridge`.
+
+use gui
+use dbus
+use json
+use files
+use shell
+use processes
+use addresses
+use local look
+use local cabpatch
+
+const str POLKIT_AGENT_PATH = "/org/cabby/PolicyKit1/AuthenticationAgent"
+const str POLKIT_HELPER_SOCKET = "/run/polkit/agent-helper.socket"
+const str POLKIT_AGENT_XML = "<interface name=\"org.freedesktop.PolicyKit1.AuthenticationAgent\"><method name=\"BeginAuthentication\"><arg type=\"s\" name=\"action_id\" direction=\"in\"/><arg type=\"s\" name=\"message\" direction=\"in\"/><arg type=\"s\" name=\"icon_name\" direction=\"in\"/><arg type=\"a{ss}\" name=\"details\" direction=\"in\"/><arg type=\"s\" name=\"cookie\" direction=\"in\"/><arg type=\"a(sa{sv})\" name=\"identities\" direction=\"in\"/></method><method name=\"CancelAuthentication\"><arg type=\"s\" name=\"cookie\" direction=\"in\"/></method></interface>"
+
+// a user's login name, by their number (/etc/passwd's), or "" if there's none
+str polkit.user_named long Uid {
+	if !files.exists "/etc/passwd" {
+		return ""
+	}
+	for Line in files.lines "/etc/passwd" {
+		list str F = Line.split ":"
+		if F.length >= 3 && F[2].is_int && F[2].to_int == Uid {
+			return F[0].copy
+		}
+	}
+	return ""
+}
+
+// polkit's helper, the setuid program, where this system keeps it ("": none)
+str polkit.helper {
+	list str Places = {"/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/libexec/polkit-agent-helper-1", "/usr/lib/policykit-1/polkit-agent-helper-1", "/usr/libexec/polkit-1/polkit-agent-helper-1"}
+	for P in Places {
+		if files.exists P {
+			return P.copy
+		}
+	}
+	return ""
+}
+
+// the session this is, as logind numbers it (for polkit's "unix-session")
+str polkit.session_id {
+	if shell.has "XDG_SESSION_ID" {
+		return shell.get "XDG_SESSION_ID"
+	}
+	if files.exists "/proc/self/sessionid" {
+		str Said = files.read "/proc/self/sessionid" else ""
+		return Said.trim
+	}
+	return ""
+}
+
+object polkit_card : gui.window {
+	gui.canvas C
+	dbus.bus Bus
+	bool Serving
+	str Screen
+	// what's asked now (Later 0: nothing)
+	long Later
+	str Cookie
+	str Message
+	str Action
+	list str Users            // who can say yes: their login names
+	int User
+	str Typed
+	bool Checking
+	str Said                  // what PAM or the helper said, or what went wrong
+	bool SaidBad
+	long ShakeFrom
+	process Helper
+
+	void build {
+		set_title "cabbar-polkit"
+		set_panel "all"
+		set_layer "overlay"
+		set_room -1
+		set_keyboard "always"
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		on_text typed_text_in
+		on_key typed
+		every time.milliseconds(60), tick
+		Helper.on_line heard
+		Helper.on_end helper_ended
+	}
+
+	// registered with polkit as this session's agent (false: it couldn't
+	// be: no system bus, or another agent has the session)
+	bool start {
+		Bus = dbus.try_system
+		if !Bus.is_open {
+			return false
+		}
+		str Session = polkit.session_id
+		if Session.length == 0 {
+			stderr println "cabbar: no session to be polkit's agent for (XDG_SESSION_ID)"
+			return false
+		}
+		Bus.serve POLKIT_AGENT_PATH
+		Bus.describe POLKIT_AGENT_PATH, POLKIT_AGENT_XML
+		Bus.on_call called
+		dbus.message M = dbus.method_call "org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority", "org.freedesktop.PolicyKit1.Authority", "RegisterAuthenticationAgent"
+		M.begin_struct
+		M.add_str "unix-session"
+		M.begin_lookup "s", "v"
+		M.add_str "session-id"
+		M.begin_variant "s"
+		M.add_str Session
+		M.end_variant
+		M.end_lookup
+		M.end_struct
+		str Locale = shell.has("LANG") ? shell.get("LANG") : "C"
+		M.add_str Locale
+		M.add_path POLKIT_AGENT_PATH
+		Bus.try_call M
+		if Bus.error.length > 0 {
+			stderr println "cabbar: not polkit's agent: " + Bus.error
+			return false
+		}
+		Serving = true
+		return true
+	}
+
+	void called {
+		str Name = Bus.call_name
+		json Values = Bus.call_values
+		if Name == "BeginAuthentication" && Values.length == 6 {
+			if Later != 0 {
+				Bus.fail "org.freedesktop.PolicyKit1.Error.Failed", "another password's being asked for"
+				return
+			}
+			Action = Values[0].str
+			Message = Values[1].str
+			Cookie = Values[4].str
+			Users.clear
+			// (the people who can say yes: you first, if you're one, then root)
+			str Me = shell.has("USER") ? shell.get("USER") : ""
+			json Who = Values[5]
+			for i in Who.length {
+				json Identity = Who[i]
+				if Identity.length == 2 && Identity[0].str == "unix-user" && Identity[1].has("uid") {
+					str Login = polkit.user_named Identity[1]["uid"].long_
+					if Login.length > 0 && !Users.contains(Login) {
+						Users.add Login.copy
+					}
+				}
+			}
+			if Users.length == 0 {
+				Bus.fail "org.freedesktop.PolicyKit1.Error.Failed", "no one this agent can ask"
+				return
+			}
+			User = 0
+			for i in Users.length {
+				if Users[i] == Me {
+					User = (int)i
+				}
+			}
+			if Users[User] != Me && Users.contains("root") {
+				User = (int)Users.find("root")
+			}
+			Later = Bus.answer_later
+			Typed = ""
+			Said = ""
+			SaidBad = false
+			Checking = false
+			// (on the screen worked on)
+			for Line in cabpatch.screens {
+				if Line.ends_with " focused" {
+					Screen = Line.split(" ")[0].copy
+				}
+			}
+			if Screen.length > 0 {
+				str On = Screen.copy
+				set_screen On
+			}
+			show
+			C.redraw
+		} else if Name == "CancelAuthentication" {
+			if Values.length == 1 && Values[0].str == Cookie && Later != 0 {
+				finish false, "the program stopped asking"
+			}
+		} else {
+			Bus.fail "org.freedesktop.DBus.Error.UnknownMethod", "no method " + Name
+		}
+	}
+
+	// the request answered: polkit told it's done (Yes: the helper's said
+	// so to polkit), or that it was cancelled; the card gone
+	void finish bool Yes, const str &Why {
+		if Helper.is_running {
+			Helper.stop
+		}
+		Typed = ""
+		Checking = false
+		if Later == -1 {
+			// (a test's card: said, and closed)
+			println Yes ? "allowed" : "cancelled"
+			Later = 0
+			close
+			return
+		}
+		if Later != 0 {
+			if Yes {
+				dbus.message A = dbus.answer
+				Bus.reply_later Later, A
+			} else {
+				Bus.fail_later Later, "org.freedesktop.PolicyKit1.Error.Cancelled", Why
+			}
+		}
+		Later = 0
+		Cookie = ""
+		hide
+	}
+
+	// the password given to polkit's helper: started, told who and the
+	// cookie, and it asks (PAM's prompts) as it goes
+	void check {
+		if Typed.length == 0 || Checking || Later == 0 {
+			return
+		}
+		str Who = Users[User].copy
+		str Helper1 = polkit.helper
+		Said = ""
+		SaidBad = false
+		if Later == -1 {
+			// (a test's: POLKIT_TEST_PASSWORD's, never a helper's)
+			if shell.has("POLKIT_TEST_PASSWORD") && Typed == shell.get("POLKIT_TEST_PASSWORD") {
+				finish true, ""
+			} else {
+				Typed = ""
+				Said = "That's not the password"
+				SaidBad = true
+				ShakeFrom = look.now_ms
+			}
+			C.redraw
+			return
+		}
+		list str Test = {"test", "-S", POLKIT_HELPER_SOCKET.copy}
+		if shell.program_status(Test) == 0 {
+			str Me = shell.has("CABBAR") ? shell.get("CABBAR") : "cabbar"
+			Helper.start "'" + Me.replace("'", "'\\''") + "' polkit-bridge"
+			Helper.send Who + "\n" + Cookie + "\n"
+		} else if Helper1.length > 0 {
+			Helper.start "'" + Helper1 + "' '" + Who.replace("'", "") + "'"
+			Helper.send Cookie + "\n"
+		} else {
+			Said = "polkit's helper isn't here (polkit-agent-helper-1)"
+			SaidBad = true
+			C.redraw
+			return
+		}
+		Checking = true
+		C.redraw
+	}
+
+	// what the helper says: PAM's prompts (answered with the password),
+	// what PAM says, then SUCCESS or FAILURE
+	void heard {
+		str L = Helper.line
+		if L.starts_with("PAM_PROMPT_ECHO_OFF") || L.starts_with("PAM_PROMPT_ECHO_ON") {
+			Helper.send Typed + "\n"
+		} else if L.starts_with "PAM_ERROR_MSG " {
+			Said = L[14 to].trim
+			SaidBad = true
+		} else if L.starts_with "PAM_TEXT_INFO " {
+			Said = L[14 to].trim
+			SaidBad = false
+		} else if L.trim == "SUCCESS" {
+			finish true, ""
+			return
+		} else if L.trim == "FAILURE" {
+			Checking = false
+			Typed = ""
+			Said = "That's not the password"
+			SaidBad = true
+			ShakeFrom = look.now_ms
+		}
+		C.redraw
+	}
+
+	void helper_ended {
+		if Checking {
+			Checking = false
+			Typed = ""
+			if Said.length == 0 {
+				Said = "The password couldn't be checked"
+				SaidBad = true
+			}
+			C.redraw
+		}
+	}
+
+	void tick {
+		if ShakeFrom > 0 {
+			C.redraw
+		}
+	}
+
+	void typed_text_in {
+		if Checking {
+			return
+		}
+		Typed = Typed + typed_text
+		Said = ""
+		SaidBad = false
+		C.redraw
+	}
+
+	void typed {
+		str K = key
+		if K == "escape" {
+			finish false, "cancelled"
+			return
+		}
+		if Checking {
+			return
+		}
+		if K == "enter" {
+			check
+		} else if K == "backspace" && Typed.length > 0 {
+			long At = Typed.length - 1
+			while At > 0 && look.inside_a_letter(Typed, At) {
+				At--
+			}
+			Typed = At > 0 ? Typed[0 to At - 1] : ""
+		} else if K == "ctrl+u" {
+			Typed = ""
+		}
+		C.redraw
+	}
+
+	double card_x {
+		return ((double)C.width - 440.0) / 2.0 + shake
+	}
+
+	double card_y {
+		return ((double)C.height - 240.0) / 2.0
+	}
+
+	double shake {
+		if ShakeFrom == 0 {
+			return 0.0
+		}
+		long Since = look.now_ms - ShakeFrom
+		if Since > 400 {
+			ShakeFrom = 0
+			return 0.0
+		}
+		double T = (double)Since / 400.0
+		return 12.0 * (1.0 - T) * ((int)(T * 12.0) % 2 == 0 ? 1.0 : -1.0)
+	}
+
+	void clicked {
+		double X = (double)C.mouse_x - card_x
+		double Y = (double)C.mouse_y - card_y
+		if Y >= 188.0 && Y < 220.0 && X >= 228.0 && X < 318.0 {
+			finish false, "cancelled"
+		} else if Y >= 188.0 && Y < 220.0 && X >= 326.0 && X < 424.0 {
+			check
+		} else if Y >= 60.0 && Y < 84.0 && Users.length > 1 && !Checking {
+			// (another who can say yes)
+			User = (User + 1) % (int)Users.length
+			Typed = ""
+			Said = ""
+		}
+		C.redraw
+	}
+
+	void draw {
+		C.fill_with "@background/50"
+		double X = card_x
+		double Y = card_y
+		double W = 440.0
+		look.card_at C, X, Y, W, 240.0
+		look.icon C, "lock", X + 20.0, Y + 22.0, 22.0, ACCENT
+		C.set_font "Sans Bold 16"
+		C.set_color TEXT
+		C.write X + 54.0, Y + 20.0, "A password's needed"
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		str Asked = look.fitted C, Message, W - 74.0
+		C.write X + 54.0, Y + 44.0, Asked
+		str Who = Users.length > 0 ? Users[User] : ""
+		str Me = shell.has("USER") ? shell.get("USER") : ""
+		str As = Who == Me ? "Your" : Who == "root" ? "The administrator's (root's)" : Who + "'s"
+		C.set_color FAINT
+		C.set_font "Sans 11"
+		C.write X + 54.0, Y + 66.0, As + " password" + (Users.length > 1 ? "  ·  click here for another's" : "")
+		C.part "text", "A password's needed: " + Message, X, Y, W, 84.0
+		// the password
+		double Ey = Y + 96.0
+		C.set_color FIELD
+		C.fill_round_rectangle X + 16.0, Ey, W - 32.0, 44.0, look.control_radius
+		C.set_color SaidBad && ShakeFrom > 0 ? DANGER : ACCENT
+		C.set_line_width 1.0
+		C.round_rectangle X + 16.5, Ey + 0.5, W - 33.0, 43.0, look.control_radius
+		int Entry = C.part "entry", As + " password", X + 16.0, Ey, W - 32.0, 44.0
+		C.part_detail Entry, Typed.length == 0 ? "nothing typed" : "typed"
+		C.focus_part Entry
+		C.set_font "Sans 14"
+		if Checking {
+			C.set_color SUBTEXT
+			C.write X + 30.0, Ey + 12.0, "Checking…"
+		} else if Typed.length == 0 {
+			C.set_color FAINT
+			C.write X + 34.0, Ey + 12.0, "Password"
+			C.set_color TEXT
+			C.fill_rectangle X + 30.0, Ey + 11.0, 2, 22
+		} else {
+			int Letters = 0
+			for i in Typed.length {
+				if !look.inside_a_letter(Typed, (long)i) {
+					Letters++
+				}
+			}
+			str Dots = "●".repeat Letters > 30 ? 30 : Letters
+			C.set_color TEXT
+			C.write X + 30.0, Ey + 12.0, Dots
+			C.fill_rectangle X + 31.0 + C.text_width(Dots), Ey + 11.0, 2, 22
+		}
+		if Said.length > 0 {
+			C.set_font "Sans 12"
+			C.set_color SaidBad ? DANGER : SUBTEXT
+			str Fitted = look.fitted C, Said, W - 32.0
+			C.write X + 16.0, Ey + 54.0, Fitted
+			C.part SaidBad ? "status" : "text", Said, X + 16.0, Ey + 50.0, W - 32.0, 24.0
+		}
+		C.set_font "Sans 10"
+		C.set_color FAINT
+		str What = look.fitted C, Action, 200.0
+		C.write X + 16.0, Y + 197.0, What
+		look.button C, X + 228.0, Y + 188.0, 90.0, "Cancel", BORDER, TEXT
+		look.button C, X + 326.0, Y + 188.0, 98.0, "Allow", ACCENT, ON_ACCENT
+		C.part "button", "Cancel", X + 228.0, Y + 188.0, 90.0, 32.0
+		C.part "button", "Allow", X + 326.0, Y + 188.0, 98.0, 32.0
+	}
+}
+
+// ---- `cabbar polkit-bridge`: the helper reached through polkit's socket
+// (polkit-agent-helper.socket), for the card, as the setuid one is: what
+// comes in (who, the cookie, then each answer) goes to it, a line at a
+// time, and what it says comes out, till SUCCESS or FAILURE
+
+// (socket, connect, read and write: cabpatch.cby's)
+
+// a line from Fd (without its newline; "" at the end)
+str polkit.read_line int Fd {
+	str Line = ""
+	address char One = addresses.allocate 2
+	for ;; {
+		long N = read Fd, One, 1
+		if N <= 0 || One[0] == '\n' {
+			break
+		}
+		One[1] = '\0'
+		Line = Line + addresses.text(One)
+	}
+	addresses.free One
+	return Line
+}
+
+int polkit.bridge {
+	int Fd = socket 1, 1, 0
+	address cabpatch_socket_address A = addresses.allocate 1
+	A[0].Family = (unsigned short)1
+	for i in POLKIT_HELPER_SOCKET.length {
+		A[0].Path[i] = POLKIT_HELPER_SOCKET[i]
+	}
+	int Connected = connect Fd, A, (unsigned int)sizeof(cabpatch_socket_address)
+	addresses.free A
+	if Fd < 0 || Connected != 0 {
+		println "FAILURE"
+		return 1
+	}
+	// who, and the cookie
+	for i in 2 {
+		str In = polkit.read_line 0
+		str Out = In + "\n"
+		write Fd, addresses.of_text(Out), (unsigned long)Out.length
+	}
+	for ;; {
+		str Said = polkit.read_line Fd
+		if Said.length == 0 {
+			println "FAILURE"
+			return 1
+		}
+		println Said
+		if Said == "SUCCESS" || Said == "FAILURE" {
+			return 0
+		}
+		if Said.starts_with "PAM_PROMPT_" {
+			str Answer = polkit.read_line(0) + "\n"
+			write Fd, addresses.of_text(Answer), (unsigned long)Answer.length
+		}
+	}
+}
+
+// `cabbar polkit-card`, in a test's script: the card, asked as GParted
+// would ask, with no polkit (the password's POLKIT_TEST_PASSWORD's)
+int polkit.test_card {
+	if !shell.has "CABBY_GUI_SCRIPT" {
+		stderr println "cabbar polkit-card: for tests' scripts only"
+		return 2
+	}
+	polkit_card Card
+	Card.Later = -1
+	Card.Message = "Authentication is needed to run GParted as the super user"
+	Card.Action = "org.gnome.gparted"
+	str Me = shell.has("USER") ? shell.get("USER") : "you"
+	Card.Users.add Me
+	Card.Users.add "root"
+	Card.run
+	return 0
+}

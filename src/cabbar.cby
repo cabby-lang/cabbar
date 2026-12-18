@@ -51,6 +51,7 @@ use local lock
 use local osd
 use local shot
 use local pick
+use local polkit
 use local wallpaper
 use local catcher
 use local weather
@@ -165,6 +166,7 @@ object bar : gui.window {
 	list zone Zones          // where things are, as last drawn
 	process Watch            // cabpatch msg subscribe: a line for each change
 	calendar Calendar
+	polkit_card Polkit       // the password a program asks for (the first bar's)
 	str Minute               // the time last drawn ("14:28")
 	// the status, as last read: read every few seconds, not each time it's
 	// drawn (the Wi-Fi's name and the sound are asked of nmcli and wpctl,
@@ -224,6 +226,10 @@ object bar : gui.window {
 		if First {
 			serve
 			SnapAt = look.now_ms + 1500
+			// (polkit's agent for this session: not the login screen's)
+			if !Greeter {
+				Polkit.start
+			}
 		}
 	}
 
@@ -1181,6 +1187,13 @@ int main int Argc, str Argv[] {
 	// `cabbar lock` (`cablock`): the screen locked
 	if Argc >= 2 && Argv[1] == "lock" || Me.ends_with("cablock") {
 		return lock.run
+	}
+	// (polkit's helper reached through its socket, for the bar's password card)
+	if Argc >= 2 && Argv[1] == "polkit-bridge" {
+		return polkit.bridge
+	}
+	if Argc >= 2 && Argv[1] == "polkit-card" {
+		return polkit.test_card
 	}
 	// `cabbar pick-screen`: which screen to share (the desktop portal's chooser)
 	if Argc >= 2 && Argv[1] == "pick-screen" {
