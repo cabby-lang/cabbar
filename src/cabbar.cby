@@ -65,6 +65,7 @@ const int LAUNCHER = 4
 const int KEYBOARD = 5
 const int BELL = 6
 const int CONTROL = 7
+const int LAYOUT = 8      // the keyboard layout typed with (shown with two or more)
 
 // a part of the bar that does something when clicked: X across, Width wide
 struct zone {
@@ -157,6 +158,28 @@ object calendar : gui.window {
 	}
 }
 
+// a keyboard layout's sign on the bar: "EN", "ΕΛ", "LA", "DE", "ANG";
+// another, its name's first letters ("fr": FR)
+str layout_sign const str &Layout {
+	if Layout == "cabby(greek)" || Layout.starts_with("gr") {
+		return "ΕΛ"
+	} else if Layout == "cabby(latin)" {
+		return "LA"
+	} else if Layout == "cabby(german)" || Layout.starts_with("de") {
+		return "DE"
+	} else if Layout == "cabby(oldenglish)" {
+		return "ANG"
+	} else if Layout.starts_with("us") || Layout.starts_with("gb") || Layout.starts_with("au") {
+		return "EN"
+	}
+	str Name = Layout.copy
+	int Open = (int)Name.find "("
+	if Open > 0 {
+		Name = Name[0 to Open - 1]
+	}
+	return Name.length > 3 ? Name[0 to 2].upper : Name.upper
+}
+
 // ---- the bar
 
 object bar : gui.window {
@@ -200,6 +223,8 @@ object bar : gui.window {
 	overview Over            // the workspaces' carousel, and their pictures (the first bar's)
 	osk Typing               // the on-screen keyboard (the first bar's)
 	long SnapAt              // when to read the screens' pictures next (0: not till something changes)
+	list str Layouts         // the keyboard's layouts, as Cabpatch says them ("us", "cabby(greek)")
+	int LayoutAt             // the one typed with
 
 	void build {
 		set_title "cabbar"
@@ -220,6 +245,9 @@ object bar : gui.window {
 		// once, with no program started for it)
 		Watch.start First ? "cabpatch msg subscribe tells" : "cabpatch msg subscribe"
 		refresh
+		if !Greeter {
+			read_layouts
+		}
 		Status.on_line status_changed
 		// (stopped when this bar ends: its input closes, and the shell stops it)
 		Status.start "\"$CABBAR\" status & read -r Done; kill $! 2>/dev/null"
@@ -236,6 +264,28 @@ object bar : gui.window {
 	// what Cabpatch says now
 	void refresh {
 		Workspaces = cabpatch.workspaces
+	}
+
+	// the keyboard's layouts, and which is typed with (Cabpatch's
+	// keyboard?); the on-screen keyboard's keys made that layout's
+	void read_layouts {
+		Layouts.clear
+		LayoutAt = 0
+		for Line in cabpatch.run("keyboard?").split "\n" {
+			str L = Line.trim
+			if L.length == 0 || L.starts_with("options ") || L.starts_with("repeat ") || L.starts_with("no such") {
+				continue
+			}
+			if L.ends_with " active" {
+				LayoutAt = (int)Layouts.length
+				L = L[0 to L.length - 8]
+			}
+			Layouts.add L.copy
+		}
+		if First && !Greeter {
+			str Now = LayoutAt < (int)Layouts.length ? Layouts[LayoutAt].copy : ""
+			Typing.use_layout Now
+		}
 	}
 
 	void stop_reading {
@@ -256,6 +306,12 @@ object bar : gui.window {
 				open_panel What, On
 				ByKeys = false
 			}
+			return
+		}
+		if Line == "keyboard" {
+			// (another layout typed with: the sign of it, and the on-screen keyboard's keys)
+			read_layouts
+			C.redraw
 			return
 		}
 		refresh
@@ -980,21 +1036,38 @@ object bar : gui.window {
 		double StatusWidth = 8.0 + 16.0 + 8.0 + 16.0 + (Battery.length > 0 ? 8.0 + 16.0 + 6.0 + C.text_width(Battery) : 0.0) + 8.0
 		// (the login screen's: the power, then the same)
 		int Buttons = Greeter ? 1 : 3
-		double RightWidth = 6.0 + 32.0 * (double)Buttons + 9.0 + StatusWidth + 6.0
+		// (the keyboard layout typed with, first, when there are two or more)
+		str Sign = Layouts.length > 1 && LayoutAt < (int)Layouts.length ? layout_sign(Layouts[LayoutAt]) : ""
+		C.set_font "Sans Bold 12"
+		double SignW = Sign.length > 0 ? C.text_width(Sign) + 20.0 : 0.0
+		double RightWidth = 6.0 + SignW + 32.0 * (double)Buttons + 9.0 + StatusWidth + 6.0
 		double RightX = W - 8.0 - RightWidth
 		look.card_at C, RightX, Top, RightWidth, High
+		if Sign.length > 0 {
+			double Sx0 = RightX + 6.0
+			C.set_color lit(LAYOUT, 0) ? TRACK : BORDER
+			C.fill_round_rectangle Sx0 + 2.0, 10, SignW - 4.0, 28, look.control_radius
+			C.set_color TEXT
+			C.set_font "Sans Bold 12"
+			look.write_centered C, Sx0 + SignW / 2.0, 16.0, Sign
+			zone_at Sx0, SignW, LAYOUT, 0
+			int Part = C.part "button", "Keyboard layout", Sx0, 10.0, SignW, 28.0
+			C.part_detail Part, Layouts[LayoutAt] + ": click for the next"
+		}
+		double Bx = RightX + 6.0 + SignW
+		C.set_font "Sans 13"
 		if Greeter {
-			icon_button RightX + 6.0, "power", CONTROL
+			icon_button Bx, "power", CONTROL
 		} else {
-			icon_button RightX + 6.0, "launcher", LAUNCHER
-			icon_button RightX + 38.0, "keyboard", KEYBOARD
-			icon_button RightX + 70.0, "bell", BELL
+			icon_button Bx, "launcher", LAUNCHER
+			icon_button Bx + 32.0, "keyboard", KEYBOARD
+			icon_button Bx + 64.0, "bell", BELL
 			if Unread > 0 {
 				C.set_color NEEDS_YOU
-				C.fill_circle RightX + 70.0 + 23.0, 15.0, 3.5
+				C.fill_circle Bx + 64.0 + 23.0, 15.0, 3.5
 			}
 		}
-		double Gap = RightX + 6.0 + 32.0 * (double)Buttons + 4.0
+		double Gap = Bx + 32.0 * (double)Buttons + 4.0
 		C.set_color BORDER
 		C.fill_rectangle Gap - 1.0, 16, 1, 16
 		double Sx = Gap + 5.0
@@ -1062,6 +1135,8 @@ object bar : gui.window {
 			} else {
 				Asked = "launcher"
 			}
+		} else if Kind == LAYOUT {
+			cabpatch.run "keyboard next"
 		} else if Kind == KEYBOARD {
 			if First {
 				toggle_keyboard

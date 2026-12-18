@@ -176,6 +176,11 @@ echo "ok   the workspaces' carousel: chosen with the keys, a number, and Escape"
 out=$(panel keyboard "$(shot keyboard) press 1 90 180; press 1 495 130; press 1 611 80; press 1 90 180; press 1 114 30; press 1 72 130; press 1 329 180; press 1 90 180; wait 100; press 1 90 180; press 1 495 130; press 1 495 130; $(shot keyboard-shift)")
 echo "$out" | grep -q "^sent: H i ! ctrl+c H H$" || fail "the on-screen keyboard: what's typed: $out"
 echo "ok   the on-screen keyboard: Shift and Ctrl for the next key, and Shift kept held"
+# in another layout (as Cabpatch's keyboard? says it's typed with): its
+# letters, typed by where they are; Shift; and AltGr, shown with one
+out=$(panel "keyboard:gr(polytonic)" "$(shot keyboard-greek) press 1 165 130; press 1 90 180; press 1 165 130; press 1 570 230; press 1 147 80; wait 50;")
+echo "$out" | grep -q "^sent: α shift+Α altgr+·$" || fail "the on-screen keyboard in Greek: what's typed: $out"
+echo "ok   the on-screen keyboard in Greek: its letters, Shift, and AltGr"
 panel keys "$(shot keys) key s; key c; key r; key e; key e; key n; wait 50; $(shot keys-found)" >/dev/null
 echo "ok   the keys, and searching them"
 line=$(timeout 10 "$CABBAR" status | head -n 1 || true)

@@ -8,6 +8,12 @@
 // held Backspace or arrow goes on. The bar's keyboard button shows and
 // hides it, as does `tell keyboard` (bind it in config.cby), and so does
 // its own last key.
+//
+// Its keys are the layout typed with (Cabpatch's keyboard?, as the bar
+// reads it): Greek's letters for Greek, ä ö ü ß on German's, and AltGr,
+// with what it types on each key, where the layout has it (Latin's and Old
+// English's macrons, æ þ ð ƿ ċ ġ). Each is typed by where it is, with that
+// layout's keymap (gui.type_key_in), so dead keys work as on a keyboard.
 
 use gui
 use time
@@ -40,6 +46,10 @@ object osk : gui.window {
 	long RepeatAt          // a held key goes on: when it types again
 	bool Hid               // its own hide key pressed (the bar sees it's gone)
 	list str Sent          // what's been typed (for a test: there's nothing to type into)
+	str Layout             // the layout typed with ("": US, as gui.type_key types)
+	list str LayoutKeys    // its keys: "30\tα\tΑ\t\t" (gui.layout_keys), and a US keyboard's
+	list str UsKeys
+	bool HasAltGr          // a third level somewhere: an AltGr key shown
 
 	void build {
 		set_title "cabbar-keyboard"
@@ -51,6 +61,50 @@ object osk : gui.window {
 		C.on_draw draw
 		C.on_click pressed
 		C.on_release released
+	}
+
+	// the layout typed with now: its keys read, and laid out again
+	void use_layout const str &Name {
+		str Was = Layout.copy
+		Layout = Name == "us" ? "" : Name.copy
+		if Layout == Was {
+			return
+		}
+		LayoutKeys.clear
+		HasAltGr = false
+		if Layout.length > 0 {
+			LayoutKeys = gui.layout_keys Layout
+			if UsKeys.length == 0 {
+				UsKeys = gui.layout_keys "us"
+			}
+			for Line in LayoutKeys {
+				list str P = Line.split "\t"
+				if P.length >= 4 && P[3].length > 0 {
+					HasAltGr = true
+				}
+			}
+		}
+		Held = Held.replace("altgr", "").trim
+		Locked = Locked.replace("altgr", "").trim
+		Keys.clear
+		if showing {
+			C.redraw
+		}
+	}
+
+	// the parts of a US character's key in the layout ("", if there's no layout, or it isn't one of them)
+	list str layout_parts const str &UsChar {
+		list str None
+		if Layout.length == 0 || LayoutKeys.length == 0 {
+			return None
+		}
+		for i in UsKeys.length {
+			list str U = UsKeys[i].split "\t"
+			if U.length >= 2 && U[1] == UsChar && i < LayoutKeys.length {
+				return LayoutKeys[i].split "\t"
+			}
+		}
+		return None
 	}
 
 	double height_wanted {
@@ -72,7 +126,7 @@ object osk : gui.window {
 			"tab 1.5|Tab q 1 w 1 e 1 r 1 t 1 y 1 u 1 i 1 o 1 p 1 [ 1|{ ] 1|} \\ 1.5||",
 			"ctrl 1.75|Ctrl a 1 s 1 d 1 f 1 g 1 h 1 j 1 k 1 l 1 ; 1|: ' 1|\" enter 2.25|Enter",
 			"shift 2.25|Shift z 1 x 1 c 1 v 1 b 1 n 1 m 1 , 1|< . 1|> / 1|? up 1|↑ shift 1.75|Shift",
-			"escape 1.25|Esc super 1.25|Super alt 1.25|Alt space 5.25 left 1|← down 1|↓ right 1|→ delete 1.25|Del hide 1.75|"
+			HasAltGr ? "escape 1.25|Esc super 1.25|Super alt 1.25|Alt space 4 altgr 1.25|AltGr left 1|← down 1|↓ right 1|→ delete 1.25|Del hide 1.75|" : "escape 1.25|Esc super 1.25|Super alt 1.25|Alt space 5.25 left 1|← down 1|↓ right 1|→ delete 1.25|Del hide 1.75|"
 		}
 		for Row in Rows {
 			list str Words = Row.split " "
@@ -124,13 +178,19 @@ object osk : gui.window {
 	}
 
 	bool is_modifier const str &Types {
-		return Types == "shift" || Types == "ctrl" || Types == "alt" || Types == "super"
+		return Types == "shift" || Types == "ctrl" || Types == "alt" || Types == "super" || Types == "altgr"
 	}
 
 	// what's on key K now (Shift held: its other character, a capital)
 	str label_of int K {
 		str T = Keys[K].Types.copy
 		bool Shift = holds "shift"
+		list str Parts = layout_parts T
+		if Parts.length >= 5 {
+			// (the layout's: alone, Shift, AltGr, AltGr and Shift)
+			int Level = (holds("altgr") ? 3 : 1) + (Shift ? 1 : 0)
+			return Parts[Level].copy
+		}
 		if T.length == 1 {
 			if Shift && Keys[K].Shifted.length > 0 {
 				return Keys[K].Shifted.copy
@@ -276,8 +336,23 @@ object osk : gui.window {
 			// (Ctrl+C, not Ctrl+c: a letter's own name with them)
 			Name = T.copy
 		}
-		gui.type_key Front + Name
-		Sent.add Front + Name
+		list str Parts = layout_parts T
+		if Parts.length >= 5 {
+			// (the layout's: by where the key is, with its keymap: Shift and AltGr held for it)
+			str With = Front.replace "shift+", ""
+			if holds "shift" {
+				With += "shift+"
+			}
+			if holds "altgr" {
+				With += "altgr+"
+			}
+			gui.type_key_in With + "code:" + Parts[0], Layout
+			str Typed = With + label_of(K)
+			Sent.add Typed
+		} else {
+			gui.type_key Front + Name
+			Sent.add Front + Name
+		}
 		Held = Locked.copy
 	}
 }
