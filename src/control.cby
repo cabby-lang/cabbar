@@ -356,8 +356,8 @@ object control : gui.window {
 		}
 		Y += (double)(TILE_HIGH + 8)
 		draw_tile 0.0, Y, Half, "quiet", "Quiet", Quiet ? "Notifications held" : "Notifications on", Quiet, "quiet"
-		str ScreenState = Screens.length == 0 ? "One" : (Screens.length == 1 ? Screens[0].split(" ")[0] : Screens.length.text + " screens")
-		draw_tile Half + 8.0, Y, Half, "screen", "Screen", ScreenState, false, ""
+		// (a picture of the screen: cabbar shot's chooser, all of it or a part)
+		draw_tile Half + 8.0, Y, Half, "image", "Screenshot", "The screen, or a part", false, "shot"
 		Y += (double)TILE_HIGH + 8.0
 		// the sliders
 		double SlidersH = sliders_high
@@ -685,6 +685,13 @@ object control : gui.window {
 		} else if Does == "quiet" {
 			Asked = "quiet"
 			Quiet = !Quiet
+		} else if Does == "shot" {
+			// (the control centre gone first, so it isn't in the picture)
+			Asked = "shot"
+			hide
+			str Me = shell.has("CABBAR") ? shell.get("CABBAR") : "cabbar"
+			cabpatch.spawn "sleep 0.3; '" + Me.replace("'", "'\\''") + "' shot"
+			return
 		} else if Does == "volume" || Does == "brightness" {
 			set_level Does, level_at(X)
 		} else if Does == "volume icon" {
