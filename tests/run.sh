@@ -71,6 +71,9 @@ panel greeter "wait 400; $(shot greeter-control)" >/dev/null
 out=$(panel control "$(shot control) press 1 100 100;")
 echo "$out" | grep -q "asked: quiet" || fail "the control centre's Quiet: $out"
 echo "ok   the control centre: Quiet"
+out=$(panel control "press 1 300 100; wait 100;")
+echo "$out" | grep -q "^asked: shot$" || fail "the control centre's Screenshot: cabbar shot asked for: $out"
+echo "ok   the control centre's Screenshot: it closes, and cabbar shot's chooser is asked for"
 # the weather, as it's kept; Wi-Fi's list (nmcli a stand-in), and a password asked
 mkdir -p "$XDG_RUNTIME_DIR/fake" "$HOME/.cache/cabbar"
 printf '%s\tpartly\t24°\tPartly cloudy\t25°\t10%%\t14 km/h\tSydney\n' "$(date +%s)" >"$HOME/.cache/cabbar/weather"

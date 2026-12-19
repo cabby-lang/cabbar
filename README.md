@@ -111,7 +111,8 @@ has none). The list is kept between sessions, in
 their programs' buttons, as those programs may have gone).
 
 **The control centre** (the status button): tiles for Wi-Fi (through
-NetworkManager's `nmcli`), Bluetooth, Quiet and the screens; the volume
+NetworkManager's `nmcli`), Bluetooth, Quiet and Screenshot (`cabbar shot`'s
+chooser, below: the whole screen, a window or an area); the volume
 and the screen's brightness as sliders (drag them, click them, or turn
 the wheel over them; the speaker icon mutes); what's playing, with its
 buttons (any MPRIS player: Spotify, Firefox, mpv...); the battery (or
