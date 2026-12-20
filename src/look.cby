@@ -90,6 +90,9 @@ str look.icon_path const str &Name {
 		return "M10 4H5v16h5 M14 8l4 4-4 4 M8 12h10"
 	} else if Name == "lock" {
 		return "M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3"
+	} else if Name == "dark" {
+		// (a circle, half of it filled: light and dark)
+		return "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 3v18 M12 7h3 M12 11h5 M12 15h4"
 	} else if Name == "quiet" {
 		return "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"
 	} else if Name == "search" {

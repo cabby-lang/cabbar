@@ -36,6 +36,8 @@ const int MOST_ROWS = 9
 object control : gui.window {
 	gui.canvas C
 	bool Quiet                 // as the bar says (it holds notifications)
+	bool Dark                  // the dark style on (Cabpatch's dark?: its dark scheme shown)
+	bool Schemes               // Cabpatch has a light scheme and a dark one to switch between
 	bool Greeter               // the login screen's (cabbar greeter): the sound, the brightness, the battery, and the power; nothing of a session's
 	str Asked                  // for the bar: "quiet", or "close" (Escape)
 	int Lit = -1               // the part with the keys (Tab, the arrows): its number, as its zone's
@@ -188,6 +190,10 @@ object control : gui.window {
 
 	// what changes from moment to moment
 	void read_often {
+		// (the dark style: "on daylight mocha", as Cabpatch says it)
+		list str Said = cabpatch.run("dark?").trim.split " "
+		Schemes = Said.length == 3 && Said[1] != Said[2]
+		Dark = Said.length > 0 && Said[0] == "on"
 		Volume = volume.level
 		Muted = volume.muted
 		Bright = brightness.can_set ? brightness.level : -1
@@ -274,6 +280,9 @@ object control : gui.window {
 			return sliders_high + 8.0 + (power.has_battery ? 76.0 + 8.0 : 0.0) + 48.0 + (Sure.length > 0 ? 28.0 : 0.0)
 		}
 		double H = (double)(TILE_HIGH * 2 + 8) + 8.0 + sliders_high + 8.0
+		if Schemes {
+			H += (double)TILE_HIGH + 8.0
+		}
 		if Player.length > 0 {
 			H += 76.0 + 8.0
 		}
@@ -359,6 +368,11 @@ object control : gui.window {
 		// (a picture of the screen: cabbar shot's chooser, all of it or a part)
 		draw_tile Half + 8.0, Y, Half, "image", "Screenshot", "The screen, or a part", false, "shot"
 		Y += (double)TILE_HIGH + 8.0
+		// (the dark style: the light scheme's colours, or the dark one's, everywhere)
+		if Schemes {
+			draw_tile 0.0, Y, W, "dark", "Dark style", Dark ? "On: the dark colours" : "Off: the light colours", Dark, "dark"
+			Y += (double)TILE_HIGH + 8.0
+		}
 		// the sliders
 		double SlidersH = sliders_high
 		look.card_at C, 0.0, Y, W, SlidersH
@@ -685,6 +699,9 @@ object control : gui.window {
 		} else if Does == "quiet" {
 			Asked = "quiet"
 			Quiet = !Quiet
+		} else if Does == "dark" {
+			cabpatch.run "dark toggle"
+			Dark = !Dark
 		} else if Does == "shot" {
 			// (the control centre gone first, so it isn't in the picture)
 			Asked = "shot"
