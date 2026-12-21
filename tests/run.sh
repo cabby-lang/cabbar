@@ -142,7 +142,13 @@ if command -v dbus-daemon >/dev/null; then
 	out=$(read_panel launcher "pause 400; key down; wait 100; pause 2500;")
 	echo "$out" | grep -q "entry 'Search programs' - nothing typed" || fail "a reader, the launcher: its search: $out"
 	echo "$out" | grep -q "list item 'Practice 2' \[focused\] \[selected\]" || fail "a reader, the launcher: Down to the second, with the keys: $out"
-	out=$(read_panel control "wait 600; key tab; key tab; key enter; wait 100; pause 2500;")
+	# (Tab to Quiet: past Wi-Fi networks' and Bluetooth devices' arrows
+	# too, where this computer has Wi-Fi or Bluetooth)
+	out=$(read_panel control "wait 600; pause 2500;")
+	tabs="key tab; key tab;"
+	echo "$out" | grep -q "push button 'Wi-Fi networks'" && tabs="$tabs key tab;"
+	echo "$out" | grep -q "push button 'Bluetooth devices'" && tabs="$tabs key tab;"
+	out=$(read_panel control "wait 600; $tabs key enter; wait 100; pause 2500;")
 	echo "$out" | grep -q "switch 'Wi-Fi'" || fail "a reader, the control centre: Wi-Fi, a switch: $out"
 	echo "$out" | grep -q "slider 'Volume'" || fail "a reader, the control centre: the volume, a slider: $out"
 	echo "$out" | grep -q "switch 'Quiet' - Notifications held \[focused\] \[checked\]" || fail "a reader, the control centre: Tab, Tab, Enter: Quiet on, with the keys: $out"
