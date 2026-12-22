@@ -225,6 +225,33 @@ nostyle menu "key s; key h; $(shot menu)" >/dev/null
 nostyle "menu --session" "$(shot menu-session)" >/dev/null
 nostyle session "key down; $(shot session)" >/dev/null
 echo "ok   the minimal bar, the menu (of programs, and the session's), and the session"
+# Desktop style's dock: those kept, then one running that isn't (foot, as
+# its .desktop file's found), then the bin; clicked, a window raised or a
+# program started; right-clicked, kept
+mkdir -p "$HOME/.local/share/applications" "$XDG_CONFIG_HOME/cabby"
+for P in cabrider cabweb cabmail; do
+	printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n' "$P" "$P" >"$HOME/.local/share/applications/$P.desktop"
+done
+printf '[Desktop Entry]\nType=Application\nName=Foot\nExec=foot\n' >"$HOME/.local/share/applications/org.codeberg.dnkl.foot.desktop"
+printf 'cabrider\ncabweb\ncabmail\n' >"$XDG_CONFIG_HOME/cabby/dock"
+out=$(CABBAR_DOCK_WINDOWS="cabweb 1 0 0 10 10 focused|foot 1 0 0 10 10|cabmail 1 0 0 9 9 minimised" nostyle dock "$(shot dock) press 1 30 30; press 1 90 30; press 1 150 30; press 1 225 30; press 1 290 30; right-click 225 30; wait 50;")
+want="asked: spawn cabrider
+asked: raise cabweb
+asked: raise cabmail
+asked: raise foot
+asked: spawn cabrider \"$HOME/.local/share/Trash/files\"
+asked: kept org.codeberg.dnkl.foot"
+[ "$(echo "$out" | grep '^asked:')" = "$want" ] || fail "the dock: what's asked of Cabpatch: $out"
+grep -qx org.codeberg.dnkl.foot "$XDG_CONFIG_HOME/cabby/dock" || fail "the dock: foot kept: $(cat "$XDG_CONFIG_HOME/cabby/dock")"
+echo "ok   the dock: started, raised, the bin, and one kept"
+# the desktop icons (Desktop style's, on the first screen's wallpaper): the
+# Desktop folder's, by name; one click chooses, two open
+mkdir -p "$HOME/Desktop/Projects"
+touch "$HOME/Desktop/notes.md" "$HOME/Desktop/Kiln.cby"
+out=$(CABBAR_DESKTOP_ICONS=1 nostyle "wallpaper $HERE/wall.png" "$(shot desktop-icons) press 1 960 100; wait 600; press 1 960 195; press 1 960 195; wait 50;")
+echo "$out" | grep -q "^asked: open notes.md$" || fail "the desktop icons: the second, notes.md, opened: $out"
+echo "$out" | grep -q "^asked: open Kiln.cby$" && fail "the desktop icons: one click doesn't open: $out"
+echo "ok   the desktop icons: by name, one click chooses, two open"
 # the lock screen: in a script, a window that takes CABLOCK_TEST_PASSWORD
 # (never PAM's): a wrong one said so, the right one unlocking
 out=$(CABLOCK_TEST_PASSWORD="Opa-λ1" nostyle lock "$(shot lock) text not it; press-key Return; wait 100; $(shot lock-wrong) wait 500; text Opa-λ1; press-key Return; wait 100;")

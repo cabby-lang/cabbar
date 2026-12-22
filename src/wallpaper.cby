@@ -6,6 +6,12 @@
 // A photo made the screen's size takes a moment, so what's made is kept
 // (a BMP, quick to read, in ~/.cache/cabbar, named for the picture, when it
 // was last changed, and the size): the next start shows it at once.
+//
+// In Cabpatch's Desktop style, the first screen's has the Desktop folder's
+// files on it too (desktop icons), down from the top right, as a Mac has
+// them: one click chooses one, two open it (xdg-open: a folder in CabRider),
+// a click on nothing chooses none. Read again as the folder changes, and as
+// the style does (Cabpatch's style?).
 
 use gui
 use files
@@ -13,6 +19,83 @@ use shell
 use images
 use directories
 use hashes
+use time
+use local look
+use local cabpatch
+
+const double SPOT_W = 96.0        // a desktop icon's place: its 48 pixel picture, and its name under it
+const double SPOT_H = 96.0
+
+// the Desktop folder (xdg-user-dirs' DESKTOP, else ~/Desktop)
+str wallpaper.desktop_folder {
+	str Dirs = directories.home + "/.config/user-dirs.dirs"
+	if files.exists Dirs {
+		for Line in files.lines Dirs {
+			if Line.starts_with "XDG_DESKTOP_DIR=" {
+				str V = Line[16 to].replace("\"", "").replace "$HOME", directories.home
+				if V.length > 0 {
+					return V
+				}
+			}
+		}
+	}
+	return directories.home + "/Desktop"
+}
+
+// a file's kind, as one of the look's icons, by its name
+str wallpaper.icon_for const str &Folder, const str &Name {
+	if directories.exists Folder + "/" + Name {
+		return "folder"
+	}
+	str L = Name.lower
+	list str Pictures = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
+	list str Sounds = {".mp3", ".flac", ".ogg", ".wav", ".m4a", ".opus"}
+	list str Films = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
+	list str Boxes = {".zip", ".tar", ".gz", ".xz", ".7z", ".rar", ".zst"}
+	list str Code = {".c", ".h", ".cby", ".hby", ".py", ".sh", ".js", ".rs", ".html", ".css"}
+	list str Docs = {".pdf", ".txt", ".md", ".doc", ".docx", ".odt", ".rtf", ".epub"}
+	for E in Pictures {
+		if L.ends_with E {
+			return "image"
+		}
+	}
+	for E in Sounds {
+		if L.ends_with E {
+			return "audio"
+		}
+	}
+	for E in Films {
+		if L.ends_with E {
+			return "video"
+		}
+	}
+	for E in Boxes {
+		if L.ends_with E {
+			return "archive"
+		}
+	}
+	for E in Code {
+		if L.ends_with E {
+			return "code"
+		}
+	}
+	for E in Docs {
+		if L.ends_with E {
+			return "doc"
+		}
+	}
+	return "file"
+}
+
+// whether name A comes before B: by their letters, capitals or not
+bool wallpaper.before const str &A, const str &B {
+	return A.lower < B.lower
+}
+
+// text as the shell's, in single quotes
+str wallpaper.quoted const str &Text {
+	return "'" + Text.replace("'", "'\\''") + "'"
+}
 
 // a path with ~ for the home folder, as the shell would have it
 str wallpaper.expanded const str &Path {
@@ -54,6 +137,15 @@ object wallpaper : gui.window {
 	images.picture Ready     // it, made the screen's size (empty: not yet, or none)
 	int ReadyWidth
 	int ReadyHeight
+	bool IconsHere           // (the first screen's: the desktop icons are on it, in Desktop style)
+	bool ShowIcons           // shown now (Cabpatch's in Desktop style)
+	list str Names           // the Desktop folder's, shown
+	str Folder
+	str ReadWith             // what the folder had, last read
+	int Chosen = -1
+	long ClickedAt
+	int ClickedOn = -1
+	bool Testing             // (CABBAR_DESKTOP_ICONS: shown whatever the style, and what's opened printed)
 
 	void build {
 		set_title "cabbar-wallpaper"
@@ -68,6 +160,139 @@ object wallpaper : gui.window {
 		}
 		C = add_canvas 0, 0
 		C.on_draw draw
+		if IconsHere {
+			Testing = shell.has "CABBAR_DESKTOP_ICONS"
+			Folder = wallpaper.desktop_folder
+			look_again
+			C.on_click clicked
+			every time.seconds(2), look_again
+		}
+	}
+
+	// the style, and the folder, looked at again: drawn again if either's changed
+	void look_again {
+		bool Show = Testing || cabpatch.run("style?").starts_with("desktop")
+		str Now = ""
+		if Show && directories.exists(Folder) {
+			list str All = directories.list Folder
+			All.sort_with wallpaper.before
+			Now = All.join "\n"
+		}
+		if Show == ShowIcons && Now == ReadWith {
+			return
+		}
+		ShowIcons = Show
+		ReadWith = Now.copy
+		Names.clear
+		if Show && Now.length > 0 {
+			for N in Now.split "\n" {
+				if N.length > 0 && !N.starts_with(".") {
+					Names.add N.copy
+				}
+			}
+		}
+		Chosen = -1
+		C.redraw
+	}
+
+	// where icon I is: down from the top right, in columns, under the bar
+	double spot_x long I const {
+		double Top = 64.0
+		long PerColumn = (long)(((double)C.height - Top - 96.0) / SPOT_H)
+		if PerColumn < 1 {
+			PerColumn = 1
+		}
+		long Column = I / PerColumn
+		return (double)C.width - 16.0 - SPOT_W * (double)(Column + 1)
+	}
+
+	double spot_y long I const {
+		double Top = 64.0
+		long PerColumn = (long)(((double)C.height - Top - 96.0) / SPOT_H)
+		if PerColumn < 1 {
+			PerColumn = 1
+		}
+		return Top + SPOT_H * (double)(I % PerColumn)
+	}
+
+	// which icon's at the pointer (-1: none)
+	int icon_at double X, double Y const {
+		for i in Names.length {
+			double Sx = spot_x i
+			double Sy = spot_y i
+			if X >= Sx && X < Sx + SPOT_W && Y >= Sy && Y < Sy + SPOT_H {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	void clicked {
+		if !ShowIcons {
+			return
+		}
+		int I = icon_at((double)C.mouse_x, (double)C.mouse_y)
+		long Now = look.now_ms
+		bool Twice = I >= 0 && I == ClickedOn && Now - ClickedAt < 450
+		ClickedOn = I
+		ClickedAt = Twice ? 0 : Now
+		Chosen = I
+		C.redraw
+		if Twice {
+			str Path = Folder + "/" + Names[I]
+			if Testing {
+				println "asked: open " + Names[I]
+			} else {
+				cabpatch.run "spawn xdg-open " + wallpaper.quoted(Path)
+			}
+		}
+	}
+
+	void draw_icons {
+		for i in Names.length {
+			double X = spot_x i
+			double Y = spot_y i
+			if X < 0.0 {
+				break
+			}
+			if Chosen == (int)i {
+				C.set_color "@accent/45"
+				C.fill_round_rectangle X + 4.0, Y, SPOT_W - 8.0, SPOT_H - 4.0, 10.0
+			}
+			// the kind's icon, on a tile
+			str Kind = wallpaper.icon_for Folder, Names[i]
+			double Tx = X + (SPOT_W - 52.0) / 2.0
+			C.set_color Kind == "folder" ? "@accent" : "@card"
+			C.fill_round_rectangle Tx, Y + 6.0, 52.0, 52.0, 12.0
+			look.icon C, Kind, Tx + 10.0, Y + 16.0, 32.0, Kind == "folder" ? "@on_accent" : "@text"
+			// its name, two lines at most, over a shadow
+			C.set_font "Sans 12"
+			str Name = Names[i].copy
+			str First = look.fitted C, Name, SPOT_W - 8.0
+			str Second = ""
+			if First != Name && Chosen == (int)i {
+				// (chosen: more of it, on a second line)
+				long Cut = First.length - 3
+				while Cut > 0 && look.inside_a_letter(Name, Cut) {
+					Cut--
+				}
+				First = Name[0 to Cut - 1]
+				str Rest = Name[Cut to]
+				Second = look.fitted C, Rest, SPOT_W - 8.0
+			}
+			double Ly = Y + 62.0
+			for Line in 2 {
+				str T = Line == 0 ? First.copy : Second.copy
+				if T.length == 0 {
+					continue
+				}
+				double Lx = X + (SPOT_W - C.text_width(T)) / 2.0
+				C.set_color "#000000b0"
+				C.write Lx + 1.0, Ly + 1.0 + 15.0 * (double)Line, T
+				C.set_color "#ffffff"
+				C.write Lx, Ly + 15.0 * (double)Line, T
+			}
+		}
 	}
 
 	// the picture, covering W by H: as kept, or made (and kept)
@@ -131,6 +356,9 @@ object wallpaper : gui.window {
 		C.fill_with "transparent"
 		if !Ready.is_empty {
 			C.picture 0, 0, Ready
+		}
+		if ShowIcons {
+			draw_icons
 		}
 	}
 }

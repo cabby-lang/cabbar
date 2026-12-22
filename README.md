@@ -169,6 +169,26 @@ made the screen's size is kept in `~/.cache/cabbar`, so after the first
 time it shows at once (a new picture, or the same one changed, is made
 again).
 
+**The dock** (`cabbar dock`, Cabpatch's Desktop style's): a card along the
+bottom of the first screen. The programs kept in it come first, then the
+ones running that aren't kept (after a line), then the bin. A dot under a
+program means it has windows: the accent's for the one with the keys, faint
+if they're all minimised. Click a program to bring its window forward (a
+minimised one comes back; click again for its next window), or to start it
+if it has none. Right-click to keep it in the dock, or take it out. The bin
+opens in CabRider. Its name shows above it while the pointer's on it. The
+programs kept are `~/.config/cabby/dock`, a .desktop file's name a line;
+the first time, it's the Cabby programs installed. It keeps room of its own,
+so a filled window stops above it.
+
+**Desktop icons**: in Cabpatch's Desktop style, the first screen's
+wallpaper also has the Desktop folder's files on it (`~/Desktop`, or
+wherever xdg-user-dirs says), down from the top right as on a Mac, each with
+its kind's icon and its name. Click one to choose it (a long name shows more
+of itself then); double-click it to open it (`xdg-open`: a folder in
+CabRider); click anywhere else to choose none. They change as the folder
+does, and come and go as the style does.
+
 ### Cabpatch's minimal style
 
 For Cabpatch's minimal style (as a fresh Sway looks), cabbar has a plainer

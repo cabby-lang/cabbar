@@ -1,0 +1,541 @@
+// dock.cby -- `cabbar dock`: Cabpatch's Desktop style's dock, a card along
+// the bottom of the screen (the mockup's). The programs kept in it first,
+// then those running that aren't (a line between), then the bin. A dot
+// under a program that has windows, the accent's for the one with the keys.
+//
+// Clicked, a program's window comes forward (Cabpatch's `raise`: one put
+// away comes back; clicked again, its next), or it starts if it has none.
+// Right-clicked, a program's kept in the dock, or taken out. The bin opens
+// in CabRider. The programs kept are a file, a .desktop file's name a line
+// (~/.config/cabby/dock): the Cabby programs installed, the first time.
+//
+// It keeps room of its own at the bottom, so a window filling the screen
+// stops above it; a window full screen covers it. What's running is read
+// from Cabpatch as it says something's changed (`cabpatch msg subscribe`),
+// and every two seconds besides.
+
+use gui
+use files
+use directories
+use images
+use shell
+use time
+use processes
+use local look
+use local cabpatch
+use local icons
+use local launcher
+
+const double DOCK_CELL = 56.0       // a program's place: its 44 pixel icon, and room round it
+const double DOCK_ICON = 44.0
+const double DOCK_PAD = 8.0         // the card's edge to the first and last
+const double DOCK_LINE = 17.0       // the line between those kept and the rest
+const int DOCK_HEIGHT = 68
+const int DOCK_ABOVE = 8            // from the screen's bottom edge
+const int LABEL_HEIGHT = 34         // a program's name, over it, while the pointer's on it
+
+struct dock_item {
+	str Id          // its .desktop file's name, less ".desktop" (a program running without one: its app id)
+	str Name
+	str Command
+	str Icon
+	str WmClass     // the .desktop file's StartupWMClass
+	str App         // the app id Cabpatch knows its windows by ("": none running)
+	bool Kept
+	int Windows
+	bool Focused
+	bool AllAway    // every window of its put away
+}
+
+// the file of programs kept in the dock
+str dock.kept_file {
+	str Config = shell.has("XDG_CONFIG_HOME") ? shell.get("XDG_CONFIG_HOME") : directories.home + "/.config"
+	return Config + "/cabby/dock"
+}
+
+// the programs kept: the file's, or (none yet) the Cabby programs installed
+list str dock.kept {
+	list str Out
+	if files.exists dock.kept_file {
+		for Line in files.lines dock.kept_file {
+			str T = Line.trim
+			if T.length > 0 && !T.starts_with("#") {
+				Out.add T.ends_with(".desktop") ? T[0 to T.length - 9] : T.copy
+			}
+		}
+		return Out
+	}
+	list str First = {"cabrider", "cabweb", "cabmail", "cabemu", "cabview", "cabsettings"}
+	for P in First {
+		if launcher.installed P {
+			Out.add P.copy
+		}
+	}
+	return Out
+}
+
+void dock.keep const list str &Ids {
+	str Folder = dock.kept_file.replace "/dock", ""
+	if !directories.exists(Folder) {
+		directories.make Folder
+	}
+	files.write dock.kept_file, "# the programs kept in cabbar's dock: a .desktop file's name a line\n" + Ids.join("\n") + "\n"
+}
+
+// a .desktop file read, as the dock wants it ("" Name: none, or not a program)
+dock_item dock.entry const str &Id {
+	dock_item D
+	D.Id = Id.copy
+	for Folder in launcher.folders {
+		str File = Folder + "/" + Id + ".desktop"
+		if !files.exists(File) {
+			continue
+		}
+		bool InEntry = false
+		for Line in files.lines File {
+			if Line.starts_with "[" {
+				InEntry = Line == "[Desktop Entry]"
+			} else if InEntry {
+				if Line.starts_with("Name=") && D.Name.length == 0 {
+					D.Name = Line[5 to]
+				} else if Line.starts_with("Exec=") && D.Command.length == 0 {
+					str Exec = Line[5 to]
+					D.Command = launcher.command_of Exec
+				} else if Line.starts_with("Icon=") && D.Icon.length == 0 {
+					D.Icon = Line[5 to].trim
+				} else if Line.starts_with "StartupWMClass=" {
+					D.WmClass = Line[15 to].trim
+				}
+			}
+		}
+		return D
+	}
+	return D
+}
+
+// the .desktop file a running program's is, by its app id ("" if none's
+// found): the same name ("cabweb"), or the last part of one
+// ("org.gnome.Nautilus" for "nautilus"), or the one whose StartupWMClass it is
+str dock.desktop_for const str &App {
+	str Low = App.lower
+	for Folder in launcher.folders {
+		if !directories.exists(Folder) {
+			continue
+		}
+		for Name in directories.list Folder {
+			if !Name.ends_with(".desktop") {
+				continue
+			}
+			str Id = Name[0 to Name.length - 9]
+			str L = Id.lower
+			list str Parts = L.split "."
+			if L == Low || Parts[Parts.length - 1] == Low {
+				return Id
+			}
+		}
+	}
+	for Folder in launcher.folders {
+		if !directories.exists(Folder) {
+			continue
+		}
+		for Name in directories.list Folder {
+			if Name.ends_with ".desktop" {
+				str Id = Name[0 to Name.length - 9]
+				dock_item E = dock.entry Id
+				if E.WmClass.lower == Low {
+					return Id
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// whether a running program's app id is a kept program's
+bool dock.is_of const dock_item &D, const str &App {
+	str Low = App.lower
+	list str Parts = D.Id.lower.split "."
+	if D.Id.lower == Low || Parts[Parts.length - 1] == Low || D.WmClass.lower == Low {
+		return true
+	}
+	list str Words = D.Command.split " "
+	if Words.length > 0 {
+		list str Path = Words[0].split "/"
+		return Path[Path.length - 1].lower == Low
+	}
+	return false
+}
+
+// the bin's folder
+str dock.bin {
+	str Data = shell.has("XDG_DATA_HOME") ? shell.get("XDG_DATA_HOME") : directories.home + "/.local/share"
+	return Data + "/Trash/files"
+}
+
+object dock_label : gui.window {
+	gui.canvas C
+	str Text
+	double At           // where its middle is, across
+
+	void build {
+		set_title "cabbar-dock-label"
+		set_panel "bottom"
+		set_layer "top"
+		set_margins 0, 0, DOCK_ABOVE + DOCK_HEIGHT + 2, 0
+		set_room 0
+		set_keyboard "none"
+		set_background "transparent"
+		set_size 200, LABEL_HEIGHT
+		C = add_canvas 0, 0
+		C.on_draw draw
+	}
+
+	void draw {
+		if Text.length == 0 {
+			return
+		}
+		C.set_font "Sans 13"
+		double W = C.text_width(Text) + 24.0
+		double X = At - W / 2.0
+		if X < 0.0 {
+			X = 0.0
+		}
+		if X + W > (double)C.width {
+			X = (double)C.width - W
+		}
+		look.card_edged C, X, 2.0, W, 28.0, BORDER
+		C.set_color TEXT
+		C.write X + 12.0, 8.0, Text
+	}
+}
+
+object dock : gui.window {
+	gui.canvas C
+	process Watch            // cabpatch msg subscribe: a line for each change
+	list dock_item Items
+	int Lit = -1             // the one the pointer's on (-1: none; Items.length: the bin)
+	icon_finder Icons
+	list str PictureNames
+	list images.picture Pictures
+	str Said                 // what Cabpatch said of the windows, last read
+	bool BinFull
+	int Width
+	dock_label Label
+	bool Testing             // (CABBAR_DOCK_WINDOWS: windows said by a test, and what's done printed, not done)
+	str Asked
+
+	void build {
+		set_title "cabbar-dock"
+		set_panel "bottom"
+		set_layer "top"
+		set_margins 0, 0, DOCK_ABOVE, 0
+		set_room DOCK_HEIGHT
+		set_keyboard "none"
+		set_background "transparent"
+		Testing = shell.has "CABBAR_DOCK_WINDOWS"
+		read_items
+		Width = width_for
+		set_size Width, DOCK_HEIGHT
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_right_click right_clicked
+		C.on_mouse_move moved
+		every time.seconds(2), refresh
+		if !Testing {
+			Watch.on_line changed
+			Watch.start "cabpatch msg subscribe"
+		}
+	}
+
+	void changed {
+		refresh
+	}
+
+	// what's running read again; drawn again if it's changed
+	void refresh {
+		str Now = windows_said
+		bool Full = bin_full
+		if Now == Said && Full == BinFull {
+			return
+		}
+		read_items
+		int W = width_for
+		if W != Width {
+			Width = W
+			set_size Width, DOCK_HEIGHT
+			Label.set_size Width, LABEL_HEIGHT
+		}
+		C.redraw
+	}
+
+	str windows_said {
+		if Testing {
+			return shell.get("CABBAR_DOCK_WINDOWS").replace "|", "\n"
+		}
+		return cabpatch.run "windows"
+	}
+
+	bool bin_full {
+		return directories.exists(dock.bin) && directories.list(dock.bin).length > 0
+	}
+
+	// those kept, then those running that aren't, each with its windows
+	void read_items {
+		Said = windows_said
+		BinFull = bin_full
+		Items.clear
+		for Id in dock.kept {
+			dock_item D = dock.entry Id
+			D.Kept = true
+			if D.Name.length == 0 {
+				D.Name = Id.copy
+			}
+			Items.add D
+		}
+		for Line in Said.split "\n" {
+			list str Words = Line.split " "
+			if Words.length < 6 || Words[0] == "?" {
+				continue
+			}
+			str App = Words[0].copy
+			bool Focused = Line.contains " focused"
+			bool Away = Line.contains " minimised"
+			int Found = -1
+			for i in Items.length {
+				if Found < 0 && dock.is_of(Items[i], App) {
+					Found = (int)i
+				}
+			}
+			if Found < 0 {
+				str Id = dock.desktop_for App
+				dock_item D = Id.length > 0 ? dock.entry(Id) : dock.entry(App)
+				if D.Name.length == 0 {
+					D.Name = App.copy
+				}
+				D.AllAway = true
+				Items.add D
+				Found = (int)Items.length - 1
+			}
+			if Items[Found].Windows == 0 {
+				Items[Found].AllAway = true
+			}
+			Items[Found].App = App.copy
+			Items[Found].Windows++
+			Items[Found].Focused = Items[Found].Focused || Focused
+			Items[Found].AllAway = Items[Found].AllAway && Away
+		}
+		for i in Items.length {
+			str Icon = Items[i].Icon.copy
+			read_icon Icon
+		}
+	}
+
+	// how many are kept (the line comes after them, if any aren't)
+	long kept_count const {
+		long N = 0
+		for D in Items {
+			if D.Kept {
+				N++
+			}
+		}
+		return N
+	}
+
+	int width_for const {
+		double W = 2.0 * DOCK_PAD + (double)(Items.length + 1) * DOCK_CELL + DOCK_LINE
+		if kept_count < Items.length {
+			W += DOCK_LINE
+		}
+		return (int)W
+	}
+
+	// where each one's place starts, across (the bin's last: Items.length)
+	double x_of long I const {
+		double X = DOCK_PAD + (double)I * DOCK_CELL
+		long Kept = kept_count
+		if I >= Kept && Kept < Items.length {
+			X += DOCK_LINE
+		}
+		if I >= Items.length {
+			X += DOCK_LINE
+		}
+		return X
+	}
+
+	// which one's at X (-1: none)
+	int at double X const {
+		for i in Items.length + 1 {
+			double Left = x_of i
+			if X >= Left && X < Left + DOCK_CELL {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	void read_icon const str &Name {
+		if Name.length == 0 || PictureNames.contains(Name) {
+			return
+		}
+		str File = Icons.find Name
+		images.picture Picture
+		if File.length > 0 {
+			Picture = images.load_fitted File, (int)DOCK_ICON, (int)DOCK_ICON
+		}
+		PictureNames.add Name.copy
+		Pictures.add Picture
+	}
+
+	int picture_of const str &Name const {
+		for i in PictureNames.length {
+			if PictureNames[i] == Name {
+				return Pictures[i].is_empty ? -1 : (int)i
+			}
+		}
+		return -1
+	}
+
+	void draw {
+		double W = (double)C.width
+		double H = (double)C.height
+		look.card_edged C, 0.5, 0.5, W - 1.0, H - 1.0, BORDER
+		double Top = (H - DOCK_ICON) / 2.0 - 3.0
+		for i in Items.length {
+			double X = x_of i
+			double Ix = X + (DOCK_CELL - DOCK_ICON) / 2.0
+			double Lift = Lit == (int)i ? 3.0 : 0.0
+			if Lit == (int)i {
+				C.set_color FIELD
+				C.fill_round_rectangle X + 2.0, 4.0, DOCK_CELL - 4.0, H - 8.0, look.control_radius + 4.0
+			}
+			int Pic = picture_of Items[i].Icon
+			if Pic >= 0 {
+				double Px = Ix + (DOCK_ICON - (double)Pictures[Pic].width) / 2.0
+				double Py = Top - Lift + (DOCK_ICON - (double)Pictures[Pic].height) / 2.0
+				C.picture Px, Py, Pictures[Pic]
+			} else {
+				// (no icon: its first letter, on a tile)
+				C.set_color ACCENT
+				C.fill_round_rectangle Ix + 2.0, Top - Lift + 2.0, DOCK_ICON - 4.0, DOCK_ICON - 4.0, 10.0
+				C.set_color ON_ACCENT
+				C.set_font "Sans Bold 18"
+				str Letter = Items[i].Name.length > 0 ? Items[i].Name[0 to 0].upper : "?"
+				look.write_centered C, Ix + DOCK_ICON / 2.0, Top - Lift + 9.0, Letter
+			}
+			if Items[i].Windows > 0 {
+				// a dot: the accent's with the keys; faint if all are put away
+				C.set_color Items[i].Focused ? ACCENT.copy : (Items[i].AllAway ? FAINT.copy : TEXT.copy)
+				C.fill_circle X + DOCK_CELL / 2.0, H - 7.0, 2.5
+			}
+		}
+		// the lines: after those kept (if others follow), and before the bin
+		C.set_color BORDER
+		long Kept = kept_count
+		if Kept < Items.length {
+			double Lx = x_of(Kept) - DOCK_LINE / 2.0
+			C.fill_rectangle Lx, 14.0, 1.0, H - 28.0
+		}
+		double Bx = x_of Items.length
+		C.fill_rectangle Bx - DOCK_LINE / 2.0, 14.0, 1.0, H - 28.0
+		// the bin
+		if Lit == (int)Items.length {
+			C.set_color FIELD
+			C.fill_round_rectangle Bx + 2.0, 4.0, DOCK_CELL - 4.0, H - 8.0, look.control_radius + 4.0
+		}
+		look.icon C, "trash", Bx + (DOCK_CELL - 32.0) / 2.0, (H - 32.0) / 2.0 - 3.0, 32.0, BinFull ? TEXT.copy : SUBTEXT.copy
+		if BinFull {
+			C.set_color WARM
+			C.fill_circle Bx + DOCK_CELL - 14.0, 14.0, 3.0
+		}
+	}
+
+	void moved {
+		int Now = C.mouse_x >= 0 && C.mouse_y >= 0 ? at((double)C.mouse_x) : -1
+		if Now == Lit {
+			return
+		}
+		Lit = Now
+		C.redraw
+		if Lit < 0 {
+			Label.Text = ""
+			Label.hide
+			return
+		}
+		Label.Text = Lit < (int)Items.length ? Items[Lit].Name.copy : (BinFull ? "Bin" : "Bin (empty)")
+		Label.At = x_of(Lit) + DOCK_CELL / 2.0
+		Label.set_size Width, LABEL_HEIGHT
+		Label.show
+		Label.C.redraw
+	}
+
+	void clicked {
+		int I = at((double)C.mouse_x)
+		if I < 0 {
+			return
+		}
+		if I == (int)Items.length {
+			act "spawn cabrider \"" + dock.bin + "\""
+			return
+		}
+		dock_item D = Items[I].copy
+		if D.Windows > 0 && D.App.length > 0 {
+			act "raise " + D.App
+		} else if D.Command.length > 0 {
+			act "spawn " + D.Command
+		}
+	}
+
+	// kept in the dock, or taken out (one not running gone at once)
+	void right_clicked {
+		int I = at((double)C.mouse_x)
+		if I < 0 || I >= (int)Items.length {
+			return
+		}
+		list str Kept = dock.kept
+		str Id = Items[I].Id.copy
+		if Items[I].Kept {
+			for k in Kept.length {
+				if Kept[k] == Id {
+					Kept.remove_at k
+					break
+				}
+			}
+		} else {
+			Kept.add Id.copy
+		}
+		dock.keep Kept
+		Asked = (Items[I].Kept ? "unkept " : "kept ") + Id
+		if Testing {
+			println "asked:", Asked
+		}
+		Said = "-"
+		refresh
+	}
+
+	// a command to Cabpatch ("raise cabweb", "spawn cabmail"); a test's printed
+	void act const str &Command {
+		Asked = Command.copy
+		if Testing {
+			println "asked:", Command
+			return
+		}
+		str Answer = cabpatch.run Command
+		if Command.starts_with("raise ") && Answer.trim == "no such window" {
+			// (gone since it was read: started)
+			int I = -1
+			for i in Items.length {
+				if Command == "raise " + Items[i].App {
+					I = (int)i
+				}
+			}
+			if I >= 0 && Items[I].Command.length > 0 {
+				cabpatch.run "spawn " + Items[I].Command
+			}
+		}
+	}
+
+	void stop_reading {
+		Watch.stop
+	}
+}
