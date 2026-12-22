@@ -1190,6 +1190,12 @@ bool cabbar_ask const str &What {
 // from the desktop portal (xdg-desktop-portal-wlr's, PipeWire's node
 // "xdpw-stream") running, as pw-dump says
 bool screen_shared {
+	// (pw-dump, all PipeWire has, is big to read every few seconds: asked
+	// only while pw-cli's short list has a portal's stream in it at all)
+	str Nodes = shell.run "command -v pw-cli >/dev/null && pw-cli ls Node 2>/dev/null | grep -c xdpw || true"
+	if Nodes.trim == "" || Nodes.trim == "0" {
+		return false
+	}
 	str Dump = shell.run "command -v pw-dump >/dev/null && pw-dump 2>/dev/null || true"
 	if Dump.length == 0 || !Dump.contains("xdpw") || !json.can_read(Dump) {
 		return false
