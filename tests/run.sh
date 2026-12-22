@@ -203,8 +203,20 @@ echo "$out" | grep -q "^slide: 0 finished: true seen: true$" || fail "the minima
 timeout 5 "$CABBAR" welcome --first || fail "cabbar welcome --first, seen: nothing shown"
 echo "ok   the tour: its three cards (Cabby style), skipped (minimal), and not again on a first start"
 line=$(timeout 10 "$CABBAR" status | head -n 1 || true)
-[ "$(printf '%s' "$line" | tr -cd '\t' | wc -c)" = 4 ] || fail "cabbar status: a line of five parts, not '$line'"
+[ "$(printf '%s' "$line" | tr -cd '\t' | wc -c)" = 5 ] || fail "cabbar status: a line of six parts, not '$line'"
 echo "ok   cabbar status: what the bars show, a line of it"
+# the screen shared: PipeWire's stream from the desktop portal, running
+# (a stand-in pw-dump says so), is "sharing" at the line's end
+Fake=$(mktemp -d)
+printf '#!/bin/sh\ncat <<EOF\n[{"id": 40, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"node.name": "xdpw-stream", "media.class": "Video/Source"}}}]\nEOF\n' >"$Fake/pw-dump"
+chmod +x "$Fake/pw-dump"
+line=$(PATH=$Fake:$PATH timeout 10 "$CABBAR" status | head -n 1 || true)
+[ "$(printf '%s' "$line" | cut -f6)" = sharing ] || fail "cabbar status: the screen shared: '$line'"
+sed -i 's/"running"/"paused"/' "$Fake/pw-dump"
+line=$(PATH=$Fake:$PATH timeout 10 "$CABBAR" status | head -n 1 || true)
+[ "$(printf '%s' "$line" | cut -f6)" = "" ] || fail "cabbar status: a stream paused isn't shared: '$line'"
+rm -rf "$Fake"
+echo "ok   cabbar status: the screen shared, while the portal's stream runs"
 
 # the minimal style's bar and menu, the session, and a wallpaper
 nostyle() { CABBY_GUI_SCRIPT="wait 200; $2 close" env -u SDL_VIDEO_DRIVER "$CABBAR" $1 2>&1 | grep -v '^cabpatch:' || true; }
