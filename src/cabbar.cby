@@ -56,6 +56,7 @@ use local polkit
 use local wallpaper
 use local catcher
 use local weather
+use local dock
 use local overview
 use local keyboard
 use local welcome
@@ -1329,6 +1330,18 @@ int main int Argc, str Argv[] {
 			return 2
 		}
 		return osd.run Argv[2], Argv[3]
+	}
+	// `cabbar dock`: Desktop style's dock, along the bottom of the first screen
+	if Argc >= 2 && Argv[1] == "dock" {
+		dock D
+		list str Screens = gui.screens
+		if Screens.length > 0 {
+			str First = Screens[0].copy
+			D.set_screen First
+		}
+		D.run
+		D.stop_reading
+		return 0
 	}
 	if Argc >= 2 && Argv[1] == "weather" {
 		return weather.fetch
