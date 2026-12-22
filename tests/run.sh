@@ -209,10 +209,13 @@ line=$(timeout 10 "$CABBAR" status | head -n 1 || true)
 [ "$(printf '%s' "$line" | tr -cd '\t' | wc -c)" = 5 ] || fail "cabbar status: a line of six parts, not '$line'"
 echo "ok   cabbar status: what the bars show, a line of it"
 # the screen shared: PipeWire's stream from the desktop portal, running
-# (a stand-in pw-dump says so), is "sharing" at the line's end
+# (stand-in pw-cli and pw-dump say so), is "sharing" at the line's end
 Fake=$(mktemp -d)
 printf '#!/bin/sh\ncat <<EOF\n[{"id": 40, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {"node.name": "xdpw-stream", "media.class": "Video/Source"}}}]\nEOF\n' >"$Fake/pw-dump"
 chmod +x "$Fake/pw-dump"
+# (and pw-cli's short list, asked first, with the stream in it)
+printf '#!/bin/sh\necho "	id 40, type PipeWire:Interface:Node/3"\necho "		node.name = \\"xdpw-stream\\""\n' >"$Fake/pw-cli"
+chmod +x "$Fake/pw-cli"
 line=$(PATH=$Fake:$PATH timeout 10 "$CABBAR" status | head -n 1 || true)
 [ "$(printf '%s' "$line" | cut -f6)" = sharing ] || fail "cabbar status: the screen shared: '$line'"
 sed -i 's/"running"/"paused"/' "$Fake/pw-dump"
