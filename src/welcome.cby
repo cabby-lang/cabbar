@@ -7,7 +7,8 @@
 //
 // The cards follow the style: Cabby style's are the keys, cabbar (the bar,
 // the control centre, the notifications), and Cabsettings; the minimal
-// style's, the keys, its bar and menu, and config.cby. Each key shown is
+// style's, the keys, its bar and menu, and config.cby; Desktop style's,
+// the keys (its windows' own), the dock and the desktop, and Cabsettings. Each key shown is
 // the one Cabpatch has bound for it now, so Alt (or Super, or your own)
 // is as it is. Skip, Escape, or Start on the last, and it isn't shown on a
 // first start again.
@@ -46,7 +47,7 @@ void welcome.mark_seen {
 object welcome : gui.window {
 	gui.canvas C
 	list str Lines          // Cabpatch's keys, if they're given (else asked for)
-	str Style               // "cabby" or "minimal" (else asked of Cabpatch)
+	str Style               // "cabby", "desktop" or "minimal" (else asked of Cabpatch)
 	int Slide
 	long Since
 	bool Finished           // Skip or Start: seen
@@ -68,7 +69,7 @@ object welcome : gui.window {
 		}
 		if Style.length == 0 {
 			list str Said = cabpatch.run("style?").trim.split " "
-			Style = Said.length > 0 && Said[0] == "cabby" ? "cabby" : "minimal"
+			Style = Said.length > 0 && (Said[0] == "cabby" || Said[0] == "desktop") ? Said[0].copy : "minimal"
 		}
 	}
 
@@ -128,25 +129,45 @@ object welcome : gui.window {
 		if N == 0 {
 			return "The keys"
 		}
+		if N == 1 && Style == "desktop" {
+			return "The dock, and the desktop"
+		}
 		if N == 1 {
 			return Style == "cabby" ? "cabbar, along the top" : "The bar, along the top"
 		}
-		return Style == "cabby" ? "Make it yours" : "Your settings"
+		return Style != "minimal" ? "Make it yours" : "Your settings"
 	}
 
 	str subtitle int N {
+		if N == 0 && Style == "desktop" {
+			return "Windows float, as on a Mac or Windows: drag one by its title, its edges to resize it."
+		}
 		if N == 0 {
 			return "Most of Cabpatch is a key away. Windows tile by themselves: no dragging."
+		}
+		if N == 1 && Style == "desktop" {
+			return "Your programs along the bottom; your Desktop folder behind the windows."
 		}
 		if N == 1 {
 			return Style == "cabby" ? "The bar, and the cards that open from it." : "Plain, as a fresh tiling window manager's."
 		}
-		return Style == "cabby" ? "Every setting, in one place." : "One file, and it's a program."
+		return Style != "minimal" ? "Every setting, in one place." : "One file, and it's a program."
 	}
 
 	list welcome_line lines_of int N {
 		list welcome_line Out
-		if N == 0 {
+		if N == 0 && Style == "desktop" {
+			welcome_line T
+			T.Said = "A terminal"
+			T.Keys = terminal_keys
+			Out.add T
+			Out.add line("The programs: type a few letters, then Enter", "~launcher")
+			Out.add line("Fill the screen, or back (its □, or a double click on its title)", "fill")
+			Out.add line("A window put away, till the dock brings it back (its –)", "minimise")
+			Out.add line("The windows in turn, those put away too", "cycle")
+			Out.add line("Close the window (its ✕)", "close")
+			Out.add line("Every key, and what it does", "~keys")
+		} else if N == 0 {
 			welcome_line T
 			T.Said = "A terminal"
 			T.Keys = terminal_keys
@@ -159,6 +180,12 @@ object welcome : gui.window {
 			Next.Or = keys_for "next down"
 			Out.add Next
 			Out.add line("Every key, and what it does", "~keys")
+		} else if N == 1 && Style == "desktop" {
+			Out.add line("The dock: a click on a program brings its window forward, or starts it", "")
+			Out.add line("A dot under one that's running; right-click to keep it in the dock, or take it out", "")
+			Out.add line("The bin, at the dock's end, opens in CabRider", "")
+			Out.add line("Your Desktop folder's files, on the wallpaper: a click chooses one, two open it", "")
+			Out.add line("cabbar along the top: the workspaces, the time, the control centre and notifications", "~control")
 		} else if N == 1 && Style == "cabby" {
 			Out.add line("On the left, the workspaces: a click goes there (or all of them, side by side)", "~overview")
 			Out.add line("In the middle, the time: a click for the calendar", "")
@@ -171,7 +198,7 @@ object welcome : gui.window {
 			Out.add line("On the right, what the computer's doing: Wi-Fi, the sound, the battery, the time", "")
 			Out.add line("The menu of programs along the top: type, and Enter starts the first that matches", "~menu")
 			Out.add line("Lock, log out, restart or power off", "~session")
-		} else if Style == "cabby" {
+		} else if Style != "minimal" {
 			Out.add line("Settings: the looks, the background, the keys, screens, sound, printers and more (the control centre's Settings, or the launcher)", "")
 			Out.add line("CabRider for your files, Cabemu for a terminal, Cabview for pictures: all in this look", "")
 			Out.add line("Everything's kept in ~/.config/cabpatch/config.cby, a Cabby program: change it, then read it again", "reload")

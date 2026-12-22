@@ -140,6 +140,10 @@ int main int Argc, str Argv[] {
 			Keys[1] = "Alt+d tell menu else spawn cabbar menu"
 			Keys[11] = "Alt+Shift+e tell menu-session else spawn cabbar menu --session"
 		}
+		if T.Style == "desktop" {
+			// (Desktop style's: Super, and its windows' own)
+			Keys = {"Super+Return spawn cabemu", "Super+space tell launcher else spawn cabbar launcher", "Super+q close", "Super+1 workspace 1", "Super+Up fill", "Super+Down minimise", "Alt+Tab cycle", "Super+Shift+h tell keys else spawn cabbar keys", "Super+c tell control", "Super+Shift+r reload"}
+		}
 		T.Lines = Keys
 		T.set_size 1000, 640
 		T.run
