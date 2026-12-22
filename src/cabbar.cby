@@ -39,6 +39,7 @@ use dbus
 use time
 use os
 use files
+use json
 use local look
 use local cabpatch
 use local launcher
@@ -198,6 +199,7 @@ object bar : gui.window {
 	bool OnWifi
 	bool Muted
 	str Battery
+	bool Sharing         // the screen's being shared: a mark in the bar, so it's never shared unknowingly
 	bool Charging
 	process Status           // `cabbar status`: what's above, as it changes
 	int Unread               // notifications not seen: a dot on the bell
@@ -352,6 +354,7 @@ object bar : gui.window {
 		Muted = Parts[2] == "muted"
 		Battery = Parts[3].length > 0 ? Parts[3] + "%" : ""
 		Charging = Parts[4] == "charging"
+		Sharing = Parts.length > 5 && Parts[5] == "sharing"
 		C.redraw
 	}
 
@@ -1034,7 +1037,8 @@ object bar : gui.window {
 
 		// right: the launcher, the keyboard, notifications, and the control centre
 		C.set_font "Sans 13"
-		double StatusWidth = 8.0 + 16.0 + 8.0 + 16.0 + (Battery.length > 0 ? 8.0 + 16.0 + 6.0 + C.text_width(Battery) : 0.0) + 8.0
+		double Shared = Sharing ? 24.0 : 0.0
+		double StatusWidth = Shared + 8.0 + 16.0 + 8.0 + 16.0 + (Battery.length > 0 ? 8.0 + 16.0 + 6.0 + C.text_width(Battery) : 0.0) + 8.0
 		// (the login screen's: the power, then the same)
 		int Buttons = Greeter ? 1 : 3
 		// (the keyboard layout typed with, first, when there are two or more)
@@ -1074,15 +1078,19 @@ object bar : gui.window {
 		double Sx = Gap + 5.0
 		C.set_color lit(CONTROL, 0) ? TRACK : BORDER
 		C.fill_round_rectangle Sx, 10, StatusWidth, 28, look.control_radius
-		look.icon C, OnWifi ? "wifi" : "screen", Sx + 8.0, 16.0, 16.0, TEXT
-		look.icon C, Muted ? "muted" : "volume", Sx + 32.0, 16.0, 16.0, TEXT
+		if Sharing {
+			// (the screen shared: first, in the danger colour, while it lasts)
+			look.icon C, "sharing", Sx + 8.0, 16.0, 16.0, DANGER
+		}
+		look.icon C, OnWifi ? "wifi" : "screen", Sx + Shared + 8.0, 16.0, 16.0, TEXT
+		look.icon C, Muted ? "muted" : "volume", Sx + Shared + 32.0, 16.0, 16.0, TEXT
 		if Battery.length > 0 {
-			look.icon C, "battery", Sx + 56.0, 16.0, 16.0, Charging ? GOOD : TEXT
+			look.icon C, "battery", Sx + Shared + 56.0, 16.0, 16.0, Charging ? GOOD : TEXT
 			C.set_color TEXT
-			C.write Sx + 78.0, 16.0, Battery
+			C.write Sx + Shared + 78.0, 16.0, Battery
 		}
 		zone_at Sx, StatusWidth, CONTROL, 0
-		str Status = (OnWifi ? "Wi-Fi" : "No Wi-Fi") + ", sound " + (Muted ? "muted" : "on")
+		str Status = (Sharing ? "The screen's being shared, " : "") + (OnWifi ? "Wi-Fi" : "No Wi-Fi") + ", sound " + (Muted ? "muted" : "on")
 		if Battery.length > 0 {
 			Status = Status + ", battery " + Battery + (Charging ? " charging" : "")
 		}
@@ -1177,9 +1185,29 @@ bool cabbar_ask const str &What {
 	return Bus.error == ""
 }
 
+// whether the screen's being shared (a video call, a browser): a stream
+// from the desktop portal (xdg-desktop-portal-wlr's, PipeWire's node
+// "xdpw-stream") running, as pw-dump says
+bool screen_shared {
+	str Dump = shell.run "command -v pw-dump >/dev/null && pw-dump 2>/dev/null || true"
+	if Dump.length == 0 || !Dump.contains("xdpw") || !json.can_read(Dump) {
+		return false
+	}
+	json All = json.read Dump
+	for I in All.length {
+		json Props = All[I]["info"]["props"].copy
+		str Name = Props["node.name"].str_or ""
+		str State = All[I]["info"]["state"].str_or ""
+		if Name.starts_with("xdpw") && Props["media.class"].str_or("") == "Video/Source" && State == "running" {
+			return true
+		}
+	}
+	return false
+}
+
 // what the computer's doing, as one line, its parts apart by tabs: the
 // Wi-Fi's name, the sound's level and "muted" (or ""), the battery and
-// "charging" (or ""). Asked of nmcli, wpctl and the rest, which can take a
+// "charging" (or ""), and "sharing" while the screen's shared (or ""). Asked of nmcli, wpctl and the rest, which can take a
 // while: so `cabbar status` asks them, a line every few seconds, and the
 // bars read its lines as they come, never waiting for them
 str status_line const str &Wifi {
@@ -1189,6 +1217,7 @@ str status_line const str &Wifi {
 	Parts.add volume.muted ? "muted" : ""
 	Parts.add power.has_battery ? power.battery_percent.text : ""
 	Parts.add power.has_battery && power.charging ? "charging" : ""
+	Parts.add screen_shared ? "sharing" : ""
 	return Parts.join "\t"
 }
 

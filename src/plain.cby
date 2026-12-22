@@ -107,6 +107,9 @@ str plain.status const str &Line {
 			str Charging = Got[4] == "charging" ? " (charging)" : ""
 			Parts.add "BAT " + Got[3] + "%" + Charging
 		}
+		if Got.length > 5 && Got[5] == "sharing" {
+			Parts.insert 0, "SHARING"
+		}
 	}
 	Parts.add dates.now.format("yyyy-mm-dd hh:mm")
 	return Parts.join " | "
