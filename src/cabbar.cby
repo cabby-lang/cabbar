@@ -225,6 +225,8 @@ object bar : gui.window {
 	keyhelp Keys
 	session Leave
 	overview Over            // the workspaces' carousel, and their pictures (the first bar's)
+	int Readied              // (the panels made ready, one a second, in turn: see ready_next)
+	long StartedAt
 	osk Typing               // the on-screen keyboard (the first bar's)
 	long SnapAt              // when to read the screens' pictures next (0: not till something changes)
 	list str Layouts         // the keyboard's layouts, as Cabpatch says them ("us", "cabby(greek)")
@@ -362,7 +364,66 @@ object bar : gui.window {
 	// the clock, when the minute changes; and (the first bar) what's asked
 	// of it, and popups that have had their time
 
+	// the first bar's panels made ready to show, out of sight, one a second
+	// from a few seconds after it starts, and each again a moment after
+	// it's hidden: so even a panel's first click opens it at once (its
+	// window made, its fonts, icons and programs read)
+	void ready_next {
+		long Now = look.now_ms
+		if StartedAt == 0 {
+			StartedAt = Now
+		}
+		if Now - StartedAt < 3000 || Readied % 10 != 0 {
+			Readied++
+			return
+		}
+		// (not while one's open: it's what's being looked at)
+		bool Open = Launch.showing || Control.showing || Tray.showing || Keys.showing || Leave.showing || Over.showing || Calendar.showing
+		int Which = (Readied / 10) % 6
+		Readied++
+		if Open {
+			return
+		}
+		// (made on the screen worked on: shown on another, it's made again there)
+		str On = focused_screen
+		if On.length > 0 {
+			if Which == 0 {
+				Launch.set_screen On
+			} else if Which == 1 {
+				Control.set_screen On
+			} else if Which == 2 {
+				Tray.set_screen On
+			} else if Which == 3 {
+				Calendar.set_screen Screen
+			} else if Which == 4 {
+				Keys.set_screen On
+			} else {
+				Leave.set_screen On
+			}
+		}
+		if Which == 0 {
+			if Readied < 100 {
+				// (the programs read, the first time)
+				Launch.fresh
+			}
+			Launch.prepare
+		} else if Which == 1 {
+			Control.prepare
+		} else if Which == 2 {
+			Tray.prepare
+		} else if Which == 3 {
+			Calendar.prepare
+		} else if Which == 4 {
+			Keys.prepare
+		} else {
+			Leave.prepare
+		}
+	}
+
 	void tick {
+		if First {
+			ready_next
+		}
 		str Now = dates.now.format "hh:mm"
 		if Now != Minute {
 			C.redraw
