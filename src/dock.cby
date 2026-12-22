@@ -191,6 +191,8 @@ object dock_label : gui.window {
 	}
 
 	void draw {
+		// (see-through round it, as every panel's canvas is: else it's white)
+		C.fill_with "transparent"
 		if Text.length == 0 {
 			return
 		}
@@ -397,6 +399,7 @@ object dock : gui.window {
 	}
 
 	void draw {
+		C.fill_with "transparent"
 		double W = (double)C.width
 		double H = (double)C.height
 		look.card_edged C, 0.5, 0.5, W - 1.0, H - 1.0, BORDER
