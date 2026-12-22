@@ -219,7 +219,9 @@ object dock : gui.window {
 	icon_finder Icons
 	list str PictureNames
 	list images.picture Pictures
-	str Said                 // what Cabpatch said of the windows, last read
+	str Said                 // what of the windows matters here (app ids, with the keys or put away), last read
+	list str FoundApps       // (which .desktop file each running program's is: looked for once, as it means reading them all)
+	list str FoundIds
 	bool BinFull
 	int Width
 	dock_label Label
@@ -256,7 +258,7 @@ object dock : gui.window {
 
 	// what's running read again; drawn again if it's changed
 	void refresh {
-		str Now = windows_said
+		str Now = what_matters windows_said
 		bool Full = bin_full
 		if Now == Said && Full == BinFull {
 			return
@@ -278,13 +280,42 @@ object dock : gui.window {
 		return cabpatch.run "windows"
 	}
 
+	// of what Cabpatch says of the windows, only what the dock shows: each
+	// one's program, and whether it has the keys or is put away (not where
+	// it is: a window dragged changes nothing here)
+	str what_matters const str &Windows {
+		str Out = ""
+		for Line in Windows.split "\n" {
+			list str Words = Line.split " "
+			if Words.length < 6 {
+				continue
+			}
+			Out += Words[0] + (Line.contains(" focused") ? " f" : "") + (Line.contains(" minimised") ? " m" : "") + "\n"
+		}
+		return Out
+	}
+
+	// the .desktop file a running program's is, looked for once
+	str desktop_of const str &App {
+		for i in FoundApps.length {
+			if FoundApps[i] == App {
+				return FoundIds[i].copy
+			}
+		}
+		str Id = dock.desktop_for App
+		FoundApps.add App.copy
+		FoundIds.add Id.copy
+		return Id
+	}
+
 	bool bin_full {
 		return directories.exists(dock.bin) && directories.list(dock.bin).length > 0
 	}
 
 	// those kept, then those running that aren't, each with its windows
 	void read_items {
-		Said = windows_said
+		str All = windows_said
+		Said = what_matters All
 		BinFull = bin_full
 		Items.clear
 		for Id in dock.kept {
@@ -295,7 +326,7 @@ object dock : gui.window {
 			}
 			Items.add D
 		}
-		for Line in Said.split "\n" {
+		for Line in All.split "\n" {
 			list str Words = Line.split " "
 			if Words.length < 6 || Words[0] == "?" {
 				continue
@@ -310,7 +341,7 @@ object dock : gui.window {
 				}
 			}
 			if Found < 0 {
-				str Id = dock.desktop_for App
+				str Id = desktop_of App
 				dock_item D = Id.length > 0 ? dock.entry(Id) : dock.entry(App)
 				if D.Name.length == 0 {
 					D.Name = App.copy
