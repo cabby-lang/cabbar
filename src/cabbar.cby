@@ -1436,6 +1436,8 @@ int main int Argc, str Argv[] {
 				P.Picture = Picture.copy
 				Papers.add P
 			}
+			// (the desktop icons on the first screen's, in Desktop style)
+			Papers[0].IconsHere = true
 			for i in 1 to Papers.length - 1 {
 				Papers[i].show
 			}

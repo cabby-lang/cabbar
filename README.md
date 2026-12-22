@@ -181,6 +181,14 @@ programs kept are `~/.config/cabby/dock`, a .desktop file's name a line;
 the first time, it's the Cabby programs installed. It keeps room of its own,
 so a filled window stops above it.
 
+**Desktop icons**: in Cabpatch's Desktop style, the first screen's
+wallpaper also has the Desktop folder's files on it (`~/Desktop`, or
+wherever xdg-user-dirs says), down from the top right as on a Mac, each with
+its kind's icon and its name. Click one to choose it (a long name shows more
+of itself then); double-click it to open it (`xdg-open`: a folder in
+CabRider); click anywhere else to choose none. They change as the folder
+does, and come and go as the style does.
+
 ### Cabpatch's minimal style
 
 For Cabpatch's minimal style (as a fresh Sway looks), cabbar has a plainer
