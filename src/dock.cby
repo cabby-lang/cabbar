@@ -181,8 +181,10 @@ object dock_label : gui.window {
 		set_title "cabbar-dock-label"
 		set_panel "bottom"
 		set_layer "top"
+		// (from the screen's edge, as the dock is: not above the room the
+		// dock keeps, which would put it a dock's height higher again)
 		set_margins 0, 0, DOCK_ABOVE + DOCK_HEIGHT + 2, 0
-		set_room 0
+		set_room -1
 		set_keyboard "none"
 		set_background "transparent"
 		set_size 200, LABEL_HEIGHT

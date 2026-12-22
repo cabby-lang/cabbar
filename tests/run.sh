@@ -201,7 +201,7 @@ rm -f "$HOME/.local/share/cabbar/welcome-seen"
 out=$(panel welcome:minimal "$(shot welcome-minimal) press 1 270 573; wait 50;")
 echo "$out" | grep -q "^slide: 0 finished: true seen: true$" || fail "the minimal style's tour, skipped: $out"
 rm -f "$HOME/.local/share/cabbar/welcome-seen"
-out=$(panel welcome:desktop "$(shot welcome-desktop-keys) key right; wait 50; $(shot welcome-desktop-dock) key right; wait 50; key enter; wait 50;")
+out=$(panel welcome:desktop "pause 300; $(shot welcome-desktop-keys) key right; wait 50; $(shot welcome-desktop-dock) key right; wait 50; key enter; wait 50;")
 echo "$out" | grep -q "^slide: 2 finished: true seen: true$" || fail "Desktop style's tour: three cards, to the end: $out"
 timeout 5 "$CABBAR" welcome --first || fail "cabbar welcome --first, seen: nothing shown"
 echo "ok   the tour: its three cards (Cabby style), skipped (minimal), and not again on a first start"
