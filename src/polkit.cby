@@ -23,7 +23,7 @@ use files
 use shell
 use processes
 use addresses
-use local look
+use look
 use local cabpatch
 
 const str POLKIT_AGENT_PATH = "/org/cabby/PolicyKit1/AuthenticationAgent"

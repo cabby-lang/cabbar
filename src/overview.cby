@@ -17,7 +17,7 @@
 use gui
 use images
 use time
-use local look
+use look
 use local cabpatch
 
 const int SNAP_WIDTH = 400      // the pictures read: as wide as the middle card

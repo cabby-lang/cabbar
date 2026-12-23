@@ -20,7 +20,7 @@ use images
 use directories
 use hashes
 use time
-use local look
+use look
 use local cabpatch
 
 const double SPOT_W = 96.0        // a desktop icon's place: its 48 pixel picture, and its name under it

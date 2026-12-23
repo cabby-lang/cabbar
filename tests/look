@@ -1,4 +1,4 @@
-# Cabpatch's Cabby style's look (its src/look.cby): the tests' own, so they
+# Cabpatch's Cabby style's look (its src/the look library (use look)): the tests' own, so they
 # lay out as on that desktop, whatever this computer's look is
 background #11111b
 card #1e1e2e

@@ -15,7 +15,7 @@ use shell
 use dates
 use dbus
 use processes
-use local look
+use look
 use local cabpatch
 
 const int SHOT_AREA = 0

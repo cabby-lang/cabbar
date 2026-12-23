@@ -9,7 +9,7 @@
 // keys were pressed; Escape, or a click outside, closes it.
 
 use gui
-use local look
+use look
 use local cabpatch
 
 const int HELP_WIDTH = 560

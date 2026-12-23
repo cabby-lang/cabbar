@@ -19,7 +19,7 @@ use files
 use directories
 use images
 use shell
-use local look
+use look
 use local cabpatch
 use local icons
 

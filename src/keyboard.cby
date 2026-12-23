@@ -17,7 +17,7 @@
 
 use gui
 use time
-use local look
+use look
 
 const double KEY_HEIGHT = 44.0
 const double KEY_GAP = 6.0
