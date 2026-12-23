@@ -1,0 +1,153 @@
+// alarm.cby -- `cabbar alarm FILE`: an alarm ringing (desktop.set_alarm's,
+// CabLife's), a card at the top of the screen over everything: a bell, its
+// title and time, Stop and Snooze (five minutes), a beeping till one's
+// pressed, ten minutes at most. The first screen's bar starts it, as each
+// comes due (cabbar.cby's ring_due).
+
+use gui
+use desktop
+use dates
+use time
+use sound
+use shell
+use look
+
+const int ALARM_WIDTH = 420
+const int ALARM_HEIGHT = 148
+const long SNOOZE_SECONDS = 300
+const long RING_MS = 600000
+
+object alarm_card : gui.window {
+	gui.canvas C
+	desktop.alarm A
+	long Began
+	long Beeps
+	bool Tells
+	list double ZoneX
+	list str ZoneWhat
+
+	void build {
+		set_title "cabbar-alarm"
+		set_panel "top"
+		set_layer "overlay"
+		set_margins 56, 0, 0, 0
+		set_room 0
+		set_keyboard "always"
+		set_background "transparent"
+		set_size ALARM_WIDTH, ALARM_HEIGHT
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		on_key typed
+		Tells = shell.has "CABBAR_TELL"
+		Began = look.now_ms
+		every time.milliseconds(500), ring
+		if Tells {
+			println "ringing", A.Title
+		}
+	}
+
+	// two beeps a second, high then higher: till Stop or Snooze, or ten minutes
+	void ring {
+		if look.now_ms - Began > RING_MS {
+			if Tells {
+				println "unanswered"
+			}
+			desktop.alarm_done A
+			close
+			return
+		}
+		Beeps++
+		sound.play_note Beeps % 2 == 0 ? "A5" : "E6", 180
+	}
+
+	void stop {
+		desktop.alarm_done A
+		if Tells {
+			println "stopped"
+		}
+		close
+	}
+
+	void snooze {
+		long Now = (long)time.now / 1000000000
+		desktop.snooze_alarm A, Now + SNOOZE_SECONDS
+		if Tells {
+			println "snoozed"
+		}
+		close
+	}
+
+	void typed {
+		str K = key
+		if K == "escape" || K == "enter" || K == "space" || K == " " {
+			stop
+		} else if K == "s" {
+			snooze
+		}
+	}
+
+	void clicked {
+		double X = (double)C.mouse_x
+		double Y = (double)C.mouse_y
+		if Y < (double)ALARM_HEIGHT - 60.0 {
+			return
+		}
+		for i in ZoneX.length {
+			if X >= ZoneX[i] && X < ZoneX[i] + ((double)ALARM_WIDTH - 48.0) / 2.0 {
+				if ZoneWhat[i] == "stop" {
+					stop
+				} else {
+					snooze
+				}
+				return
+			}
+		}
+	}
+
+	void draw {
+		ZoneX.clear
+		ZoneWhat.clear
+		C.fill_with "transparent"
+		double W = (double)C.width
+		double H = (double)C.height
+		look.card_edged C, 0.0, 0.0, W, H, WARM
+		// (the bell, swinging a little as it rings)
+		double Swing = Beeps % 2 == 0 ? -2.0 : 2.0
+		look.icon C, "bell", 20.0 + Swing, 22.0, 32.0, WARM
+		C.set_font "Sans Bold 17"
+		C.set_color TEXT
+		C.write 68.0, 20.0, look.fitted(C, A.Title.length > 0 ? A.Title : "Alarm", W - 88.0)
+		C.set_font "Sans 13"
+		C.set_color SUBTEXT
+		str When = dates.time_now.format "h:mm am/pm"
+		str From = A.Program.length > 0 && A.Program != "cabby" ? "  ·  " + A.Program : ""
+		C.write 68.0, 46.0, When + From
+		// Stop, Snooze
+		double Bw = (W - 48.0) / 2.0
+		double By = H - 56.0
+		C.set_font "Sans Bold 14"
+		look.button C, 16.0, By, Bw, "Stop", WARM, ON_ACCENT
+		ZoneX.add 16.0
+		ZoneWhat.add "stop"
+		C.part "button", "Stop", 16.0, By, Bw, 40.0
+		look.button C, 32.0 + Bw, By, Bw, "Snooze 5 min", FIELD, TEXT
+		ZoneX.add 32.0 + Bw
+		ZoneWhat.add "snooze"
+		C.part "button", "Snooze five minutes", 32.0 + Bw, By, Bw, 40.0
+	}
+}
+
+// cabbar alarm FILE: its card, ringing (0: answered; 1: no such alarm)
+int alarm.run const str &File {
+	for A in desktop.every_alarm {
+		if A.File == File {
+			alarm_card Card
+			Card.A = A.copy
+			Card.run
+			return 0
+		}
+	}
+	stderr println "cabbar alarm: no alarm kept at " + File
+	return 1
+}

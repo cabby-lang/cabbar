@@ -216,6 +216,14 @@ side:
   (`down`): the sound or the brightness changed, and a card near the
   bottom of the screen showing it for a moment. Pressed again while it
   shows, the same card moves. Cabpatch's sound and brightness keys run it.
+* **Alarms.** The desktop's alarms (Cabby's `desktop.set_alarm`: CabLife's,
+  and any program's) are rung by the first screen's bar. At an alarm's
+  time, `cabbar alarm FILE` puts a card at the top of the screen over
+  everything (a bell, its title and time, **Stop** and **Snooze 5 min**)
+  and beeps till one's pressed, ten minutes at most. Enter or Escape
+  stops it, S snoozes. One that came due while the computer was off or
+  asleep (more than an hour ago) is said as a notification instead:
+  missed.
 * `cabbar shot`, installed as `cabshot` too: a picture of the screen.
   Over the screen, a card: Area (drag across it), Window (click one),
   Screen; Escape takes none. `cabbar shot screen` takes the whole screen
