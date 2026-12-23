@@ -4,7 +4,7 @@
 // is left uncovered, so its buttons still work while one's open).
 
 use gui
-use local look
+use look
 
 object catcher : gui.window {
 	gui.canvas C

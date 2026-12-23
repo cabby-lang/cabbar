@@ -16,7 +16,7 @@
 use gui
 use files
 use directories
-use local look
+use look
 use local cabpatch
 use local keyhelp
 

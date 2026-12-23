@@ -21,7 +21,7 @@ use images
 use shell
 use time
 use processes
-use local look
+use look
 use local cabpatch
 use local icons
 use local launcher

@@ -24,7 +24,7 @@ use networks
 use bluetooth
 use brightness
 use processes
-use local look
+use look
 use local cabpatch
 use local weather
 

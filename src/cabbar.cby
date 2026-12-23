@@ -17,7 +17,7 @@
 // left, the time in the middle, and on the right the launcher, the
 // on-screen keyboard, notifications and the control centre, whose button
 // shows Wi-Fi, the sound and the battery. Every panel is drawn on a canvas
-// from look.cby's pieces, as the mockup has them.
+// from the look library's pieces, as the mockup has them.
 //
 // Cabpatch tells it when something changes: `cabpatch msg subscribe` runs
 // beside it, and each line it prints is a change to show.
@@ -40,7 +40,7 @@ use time
 use os
 use files
 use json
-use local look
+use look
 use local cabpatch
 use local launcher
 use local keyhelp

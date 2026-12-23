@@ -16,7 +16,7 @@ use os
 use time
 use volume
 use brightness
-use local look
+use look
 
 const int OSD_WIDTH = 320
 const int OSD_HEIGHT = 56

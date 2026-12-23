@@ -28,7 +28,7 @@ const long WEATHER_KEPT = 1800   // seconds it's kept before it's asked again
 // what's known: one line of the cache, in its parts
 struct weather_now {
 	long At                  // when it was asked, in seconds since 1970 (0: never)
-	str Icon                 // look.cby's: "sun", "partly", "cloud", "fog", "rain", "snow", "storm"
+	str Icon                 // the look library's: "sun", "partly", "cloud", "fog", "rain", "snow", "storm"
 	str Temperature          // "24°"
 	str Says                 // "Partly cloudy"
 	str Feels                // "25°"
@@ -78,7 +78,7 @@ bool weather.stale const weather_now &W {
 	return weather.now_seconds - W.At >= WEATHER_KEPT
 }
 
-// wttr.in's weather codes, as one of look.cby's icons
+// wttr.in's weather codes, as one of the look library's icons
 str weather.icon_for long Code {
 	if Code == 113 {
 		return "sun"

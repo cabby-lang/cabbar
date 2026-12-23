@@ -11,7 +11,7 @@
 use gui
 use shell
 use standard
-use local look
+use look
 use local cabpatch
 
 object screen_picker : gui.window {

@@ -13,7 +13,7 @@ use images
 use shell
 use json
 use local cabpatch
-use local look
+use look
 use local icons
 
 const int POPUP_WIDTH = 380

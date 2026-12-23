@@ -27,7 +27,7 @@ use shell
 use images
 use secrets
 use time
-use local look
+use look
 
 // the picture the wallpaper's showing now (`cabbar wallpaper PICTURE`
 // running), or "" if there's none

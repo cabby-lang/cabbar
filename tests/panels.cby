@@ -3,7 +3,7 @@
 //
 //	cabby tests/panels.cby popups|notifications|control|greeter|keys|launcher [ICON]
 
-use local ../src/look
+use look
 use local ../src/notices
 use local ../src/control
 use local ../src/keyhelp

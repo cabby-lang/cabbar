@@ -5,7 +5,7 @@
 // Enter does it; Escape, or a click outside, closes it.
 
 use gui
-use local look
+use look
 use local cabpatch
 
 const double SESSION_WIDE = 380.0
