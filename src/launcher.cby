@@ -23,7 +23,7 @@ use look
 use local cabpatch
 use local icons
 
-const int MOST_SHOWN = 7
+const int MOST_SHOWN = 4
 
 struct program {
 	str Name

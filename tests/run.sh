@@ -96,17 +96,17 @@ echo "ok   the control centre: the weather, Wi-Fi's networks, and one joined wit
 # the launcher: nothing but its search until something's typed, the
 # first time; then those started before, most first
 mkdir -p "$HOME/.local/share/applications"
-for N in 1 2 3; do
+for N in 1 2 3 4 5 6; do
 	printf '[Desktop Entry]\nType=Application\nName=Practice %s\nExec=sleep %s\n' "$N" "$N" >"$HOME/.local/share/applications/practice$N.desktop"
 done
 out=$(panel launcher "")
 echo "$out" | grep -q "^found: *$" || fail "the launcher, the first time: nothing shown till something's typed: $out"
 out=$(panel launcher "pause 400; key p; key r; key a; wait 50;")
-echo "$out" | grep -q "^found: .*Practice 1, Practice 2, Practice 3" || fail "the launcher, typed: what's found: $out"
+echo "$out" | grep -q "^found: Practice 1, Practice 2, Practice 3, Practice 4$" || fail "the launcher, typed: what's found, four at most: $out"
 mkdir -p "$HOME/.local/share/cabbar"
-printf 'sleep 3\nsleep 2\nsleep 3\n' >"$HOME/.local/share/cabbar/launched"
+printf 'sleep 3\nsleep 2\nsleep 3\nsleep 5\nsleep 6\nsleep 1\nsleep 4\n' >"$HOME/.local/share/cabbar/launched"
 out=$(panel launcher "")
-echo "$out" | grep -q "^found: Practice 3, Practice 2$" || fail "the launcher, nothing typed: those started before, most first: $out"
+echo "$out" | grep -q "^found: Practice 3, Practice [0-9], Practice [0-9], Practice [0-9]$" || fail "the launcher, nothing typed: those started before, most first, four at most: $out"
 echo "ok   the launcher: nothing till typed, the first time; then those started most"
 
 # a screen reader: each panel read part by part (tests/reader.cby, a
