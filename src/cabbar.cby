@@ -60,6 +60,8 @@ use local dock
 use local overview
 use local keyboard
 use local welcome
+use local alarm
+use desktop
 
 const int WORKSPACE = 1   // (what's clicked: a kind of zone)
 const int OVERVIEW = 2
@@ -263,7 +265,48 @@ object bar : gui.window {
 			// (polkit's agent for this session: not the login screen's)
 			if !Greeter {
 				Polkit.start
+				// (the desktop's alarms: rung from here, as each comes due)
+				desktop.ring_alarms
+				every time.seconds(2), ring_due
 			}
+		}
+	}
+
+	// ---- alarms (desktop.set_alarm's, CabLife's): each, as it comes due,
+	// its card started (cabbar alarm FILE), which rings it till it's
+	// stopped or snoozed; one not rung by the time it's an hour old, missed,
+	// said as a notification instead
+
+	list str Ringing         // (the alarms rung: "FILE AT"; snoozed, its AT's another)
+
+	void ring_due {
+		long Now = (long)time.now / 1000000000
+		list desktop.alarm All = desktop.every_alarm
+		// (those gone, stopped: forgotten)
+		list str Still
+		for K in Ringing {
+			for A in All {
+				if K == A.File + " " + A.At.text {
+					Still.add K.copy
+				}
+			}
+		}
+		Ringing = Still
+		for A in All {
+			if A.At > Now {
+				continue
+			}
+			str Key = A.File + " " + A.At.text
+			if Ringing.contains Key {
+				continue
+			}
+			if Now - A.At > 3600 {
+				desktop.notify "Missed: " + A.Title, "An alarm, while this computer was off or asleep"
+				desktop.alarm_done A
+				continue
+			}
+			Ringing.add Key
+			shell.run "\"$CABBAR\" alarm '" + A.File.replace("'", "'\\''") + "' >/dev/null 2>&1 &"
 		}
 	}
 
@@ -1389,6 +1432,10 @@ int main int Argc, str Argv[] {
 	if Argc >= 2 && Argv[1] == "shot" || Me.ends_with("cabshot") {
 		bool Now = Argc >= 2 && Argv[Argc - 1] == "screen"
 		return shot.run Now
+	}
+	// `cabbar alarm FILE`: an alarm ringing, its card (the first bar starts it)
+	if Argc >= 3 && Argv[1] == "alarm" {
+		return alarm.run Argv[2]
 	}
 	// `cabbar osd volume up`: the sound changed, and shown
 	if Argc >= 2 && Argv[1] == "osd" {

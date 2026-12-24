@@ -306,6 +306,19 @@ PATH=$XDG_RUNTIME_DIR/bin:$PATH nostyle "osd volume mute" "" >/dev/null
 grep -q "^0.45 1$" "$XDG_RUNTIME_DIR/sound" || fail "cabbar osd volume mute: $(cat "$XDG_RUNTIME_DIR/sound")"
 rm -f "$XDG_RUNTIME_DIR/bin/wpctl"
 echo "ok   cabbar osd: the sound louder, and muted, shown"
+# an alarm due (as desktop.set_alarm keeps one: CabLife's), its card: Snooze
+# (its time five minutes on), then Stop (taken away)
+ALARMS=${XDG_DATA_HOME:-$HOME/.local/share}/alarms
+mkdir -p "$ALARMS"
+AL=$ALARMS/cablife-dinner.alarm
+printf 'id dinner\nat %s\ntitle Family dinner\nprogram cablife\n' "$(($(date +%s) - 5))" >"$AL"
+out=$(CABBAR_TELL=1 CABBY_SOUND=none nostyle "alarm $AL" "wait 600; $(shot alarm) press 1 300 120; wait 100;")
+echo "$out" | grep -q "^ringing Family dinner$" && echo "$out" | grep -q "^snoozed$" || fail "an alarm's card: rung, and snoozed: $out"
+At=$(sed -n 's/^at //p' "$AL")
+[ "$At" -gt "$(($(date +%s) + 250))" ] || fail "snoozed: five minutes on ($At)"
+out=$(CABBAR_TELL=1 CABBY_SOUND=none nostyle "alarm $AL" "wait 300; press 1 100 120; wait 100;")
+echo "$out" | grep -q "^stopped$" && [ ! -f "$AL" ] || fail "an alarm's card: stopped, and taken away: $out"
+echo "ok   cabbar alarm: an alarm's card, snoozed, then stopped"
 
 
 # ---- 2. the notification server, on a bus of its own
