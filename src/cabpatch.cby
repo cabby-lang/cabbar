@@ -31,6 +31,17 @@ extern long read int Fd, address char Buffer, unsigned long Count
 extern long write int Fd, address char Buffer, unsigned long Count
 extern int close int Fd
 
+// (how long an answer's waited for: a second, then it's given up on, so a
+// Cabpatch that's busy can't hold the program up for good)
+struct cabpatch_wait {
+	long Seconds
+	long Microseconds
+}
+extern int setsockopt int Fd, int Level, int Name, address cabpatch_wait Value, unsigned int Length
+const int CABPATCH_SOCKET_LEVEL = 1    // SOL_SOCKET
+const int CABPATCH_RECEIVE_WAIT = 20   // SO_RCVTIMEO
+const int CABPATCH_SEND_WAIT = 21      // SO_SNDTIMEO
+
 // where the Cabpatch running listens
 static str socket_path {
 	if shell.has "CABPATCH_SOCKET" {
@@ -60,6 +71,12 @@ str cabpatch.run const str &Command {
 		}
 		return ""
 	}
+	address cabpatch_wait Wait = addresses.allocate 1
+	Wait[0].Seconds = 1
+	Wait[0].Microseconds = 0
+	setsockopt Fd, CABPATCH_SOCKET_LEVEL, CABPATCH_RECEIVE_WAIT, Wait, (unsigned int)sizeof(cabpatch_wait)
+	setsockopt Fd, CABPATCH_SOCKET_LEVEL, CABPATCH_SEND_WAIT, Wait, (unsigned int)sizeof(cabpatch_wait)
+	addresses.free Wait
 	str Out = Command + "\n"
 	write Fd, addresses.of_text(Out), (unsigned long)Out.length
 	str Answer = ""
