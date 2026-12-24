@@ -228,6 +228,7 @@ object bar : gui.window {
 	session Leave
 	overview Over            // the workspaces' carousel, and their pictures (the first bar's)
 	int Readied              // (the panels made ready, one a second, in turn: see ready_next)
+	list bool Ready          // (which are ready now: made again only once one's been shown, so nothing's asked of Cabpatch while they are)
 	long StartedAt
 	osk Typing               // the on-screen keyboard (the first bar's)
 	long SnapAt              // when to read the screens' pictures next (0: not till something changes)
@@ -410,20 +411,44 @@ object bar : gui.window {
 	// the first bar's panels made ready to show, out of sight, one a second
 	// from a few seconds after it starts, and each again a moment after
 	// it's hidden: so even a panel's first click opens it at once (its
-	// window made, its fonts, icons and programs read)
+	// window made, its fonts, icons and programs read). Only those a click
+	// on the bar opens (the launcher, the control centre, the
+	// notifications, the calendar): the keys and the session's, which
+	// cover the whole screen, are made as they're asked for. Once a panel's
+	// ready, nothing more's done for it (nor asked of Cabpatch) till it's
+	// been shown.
 	void ready_next {
 		long Now = look.now_ms
 		if StartedAt == 0 {
 			StartedAt = Now
+			for i in 4 {
+				Ready.add false
+			}
+		}
+		// (one shown: made again once it's hidden)
+		if Launch.showing {
+			Ready[0] = false
+		}
+		if Control.showing {
+			Ready[1] = false
+		}
+		if Tray.showing {
+			Ready[2] = false
+		}
+		if Calendar.showing {
+			Ready[3] = false
 		}
 		if Now - StartedAt < 3000 || Readied % 10 != 0 {
 			Readied++
 			return
 		}
+		int Which = (Readied / 10) % 4
+		Readied++
+		if Ready[Which] {
+			return
+		}
 		// (not while one's open: it's what's being looked at)
 		bool Open = Launch.showing || Control.showing || Tray.showing || Keys.showing || Leave.showing || Over.showing || Calendar.showing
-		int Which = (Readied / 10) % 6
-		Readied++
 		if Open {
 			return
 		}
@@ -436,31 +461,21 @@ object bar : gui.window {
 				Control.set_screen On
 			} else if Which == 2 {
 				Tray.set_screen On
-			} else if Which == 3 {
-				Calendar.set_screen Screen
-			} else if Which == 4 {
-				Keys.set_screen On
 			} else {
-				Leave.set_screen On
+				Calendar.set_screen Screen
 			}
 		}
 		if Which == 0 {
-			if Readied < 100 {
-				// (the programs read, the first time)
-				Launch.fresh
-			}
+			Launch.fresh
 			Launch.prepare
 		} else if Which == 1 {
 			Control.prepare
 		} else if Which == 2 {
 			Tray.prepare
-		} else if Which == 3 {
-			Calendar.prepare
-		} else if Which == 4 {
-			Keys.prepare
 		} else {
-			Leave.prepare
+			Calendar.prepare
 		}
+		Ready[Which] = true
 	}
 
 	void tick {
