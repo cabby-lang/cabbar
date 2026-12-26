@@ -260,7 +260,7 @@ echo "$out" | grep -q "^asked: open Kiln.cby$" && fail "the desktop icons: one c
 echo "ok   the desktop icons: by name, one click chooses, two open"
 # the lock screen: in a script, a window that takes CABLOCK_TEST_PASSWORD
 # (never PAM's): a wrong one said so, the right one unlocking
-out=$(CABLOCK_TEST_PASSWORD="Opa-λ1" nostyle lock "$(shot lock) text not it; press-key Return; wait 100; $(shot lock-wrong) wait 500; text Opa-λ1; press-key Return; wait 100;")
+out=$(CABLOCK_TEST_PASSWORD="Opa-λ1" nostyle lock "$(shot lock) caps on; text n; wait 50; $(shot lock-caps) caps off; text ot it; press-key Return; wait 100; $(shot lock-wrong) wait 500; text Opa-λ1; press-key Return; wait 100;")
 echo "$out" | grep -q "^unlocked$" || fail "the lock screen: the right password, unlocked: $out"
 echo "ok   the lock screen: a wrong password, then the right one"
 # a picture of the screen: chosen, the whole screen (said, not taken: a
@@ -281,7 +281,7 @@ echo "ok   cabbar pick-screen: Share, and Escape"
 # the password a program asks for (polkit's agent's card, with no polkit:
 # POLKIT_TEST_PASSWORD's): a wrong one said so, the right one allowed;
 # Escape, cancelled
-out=$(POLKIT_TEST_PASSWORD="sesame" nostyle polkit-card "$(shot polkit) text nope; press-key Return; wait 100; $(shot polkit-wrong) wait 500; text sesame; press-key Return; wait 50;")
+out=$(POLKIT_TEST_PASSWORD="sesame" nostyle polkit-card "$(shot polkit) caps on; text n; wait 50; $(shot polkit-caps) caps off; text ope; press-key Return; wait 100; $(shot polkit-wrong) wait 500; text sesame; press-key Return; wait 50;")
 echo "$out" | grep -q "^allowed$" || fail "the password card: the right one, allowed: $out"
 out=$(nostyle polkit-card "key escape; wait 50;")
 echo "$out" | grep -q "^cancelled$" || fail "the password card: Escape, cancelled: $out"

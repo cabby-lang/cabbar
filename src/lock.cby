@@ -298,8 +298,13 @@ object lock_screen : gui.window {
 		C.round_rectangle X + 0.5, Ey + 0.5, W - 1.0, 51.0, look.card_radius
 		look.icon C, "lock", X + 16.0, Ey + 17.0, 18.0, SUBTEXT
 		int Entry = C.part "entry", "Your password", X, Ey, W, 52.0
-		C.part_detail Entry, Typed.length == 0 ? "nothing typed" : "typed"
+		// (Caps Lock on: its sign at the card's end, and said)
+		bool Caps = gui.caps_lock && !Checking
+		C.part_detail Entry, (Typed.length == 0 ? "nothing typed" : "typed") + (Caps ? ", Caps Lock is on" : "")
 		C.focus_part Entry
+		if Caps {
+			look.caps_lock_sign C, X + W - 40.0, Ey + 15.0, 22.0
+		}
 		C.set_font "Sans 15"
 		if Checking {
 			C.set_color SUBTEXT
