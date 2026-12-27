@@ -194,12 +194,13 @@ object shot_chooser : gui.window {
 			}
 		}
 		C.set_font "Sans 12"
-		C.set_color SUBTEXT
 		str Hint = Mode == SHOT_AREA ? "Drag across what you want" : Mode == SHOT_WINDOW ? "Click a window" : "Click to take the whole screen"
 		str Said = Hint + " · Escape: none"
 		double Middle = (double)C.width / 2.0
 		double Hw = C.text_width(Said) + 28.0
 		look.card_at C, Middle - Hw / 2.0, Y - 40.0, Hw, 30.0
+		// (its words in their colour once the card's drawn: they were in the card's own)
+		C.set_color SUBTEXT
 		look.write_centered C, Middle, Y - 33.0, Said
 	}
 

@@ -459,6 +459,27 @@ msg spawn "$CABBAR" keys >/dev/null
 wait_until layers '^cabbar-keys '
 echo "ok   cabbar keys: over everything ($(msg layers | grep '^cabbar-keys'))"
 
+# the screenshot's chooser, as the control centre's Screenshot starts it
+# (cabpatch spawns "sleep 0.3; cabbar shot"): shown over everything, with
+# the keyboard, its card drawn; gone when it's killed, the keyboard back
+msg spawn sh -c "sleep 0.3; '$CABBAR' shot" >/dev/null
+n=0
+until msg layers | grep -q '^cabbar-shot overlay'; do
+	[ "$n" -lt 60 ] || fail "the screenshot's chooser, shown: $(msg layers | tr '\n' ';')"
+	sleep 0.1
+	n=$((n + 1))
+done
+echo "--- the screenshot's chooser: $(msg layers | grep '^cabbar-shot')"
+msg layers | grep '^cabbar-shot' | grep -q keyboard || fail "the chooser has the keyboard: $(msg layers | grep '^cabbar-shot')"
+pkill -f "cabbar shot" || true
+n=0
+while msg layers | grep -q '^cabbar-shot'; do
+	[ "$n" -lt 50 ] || fail "the chooser gone: $(msg layers)"
+	sleep 0.1
+	n=$((n + 1))
+done
+echo "ok   the screenshot's chooser: over everything, with the keyboard, and gone again"
+
 # the minimal style's bar, a wallpaper, and the menu
 msg spawn "$CABBAR" minimal >/dev/null
 wait_until layers '^cabbar-minimal top 0 [0-9]* [0-9]* 24$'
