@@ -475,7 +475,10 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 	wait_until layers '^cabbar-control '
 	echo "--- the control centre shown: $(msg layers | tr '\n' ';')"
 	set -- $(msg layers | grep '^cabbar-control ')
+	sleep 0.5
+	command -v grim >/dev/null && [ -n "$SHOTS" ] && grim "$SHOTS/bar-control.png" 2>/dev/null || true
 	msg pointer $(( $3 + 300 )) $(( $4 + 100 )) >/dev/null
+	echo "--- the pointer at $(msg 'pointer?')"
 	msg button down >/dev/null
 	msg button up >/dev/null
 	for t in 1 2 3 4 5 6; do
