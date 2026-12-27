@@ -38,6 +38,7 @@ cabpatch.bind "Super+c", "tell control"
 cabpatch.bind "Super+n", "tell bell"
 ```
 
+(`cabbar control` and `cabbar bell` ask the bar running for them too.)
 Super+c opens the control centre and Super+n the notifications, without
 the mouse: opened with a key, each takes the keys, its first part ringed;
 Tab or the arrows move the ring, Enter presses, Left and Right move a

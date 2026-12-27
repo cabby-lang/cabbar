@@ -459,6 +459,63 @@ msg spawn "$CABBAR" keys >/dev/null
 wait_until layers '^cabbar-keys '
 echo "ok   cabbar keys: over everything ($(msg layers | grep '^cabbar-keys'))"
 
+# the control centre's Screenshot, pressed in the bar under Cabpatch: the
+# catcher over the screen gone with it (left there, unseen, it took every
+# click and the keyboard: the freeze)
+if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+	# (the keys, over everything, closed first: asked again)
+	timeout 10 "$CABBAR" keys || true
+	n=0
+	while msg layers | grep -q '^cabbar-keys'; do
+		[ "$n" -lt 50 ] || fail "the keys closed, asked again: $(msg layers)"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	timeout 10 "$CABBAR" control || fail "cabbar control, asking the bar"
+	wait_until layers '^cabbar-control '
+	echo "--- the control centre shown: $(msg layers | tr '\n' ';')"
+	set -- $(msg layers | grep '^cabbar-control ')
+	sleep 0.5
+	command -v grim >/dev/null && [ -n "$SHOTS" ] && grim "$SHOTS/bar-control.png" 2>/dev/null || true
+	msg pointer $(( $3 + 300 )) $(( $4 + 100 )) >/dev/null
+	echo "--- the pointer at $(msg 'pointer?')"
+	msg button down >/dev/null
+	msg button up >/dev/null
+	n=0
+	until msg layers | grep -q '^cabbar-shot overlay'; do
+		[ "$n" -lt 60 ] || fail "Screenshot pressed: the chooser shown: $(msg layers | tr '\n' ';'); in the log: $(grep -n 'shot\|control' "$LOG" | tail -8 | tr '\n' ';')"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	echo "--- after Screenshot: $(msg layers | tr '\n' ';')"
+	pkill -f "cabbar shot" || true
+	sleep 0.5
+	! msg layers | grep -q '^cabbar-control ' || fail "the control centre gone after Screenshot: $(msg layers)"
+	! msg layers | grep -q '^cabbar-away\|^cabbar-catch' || fail "the catcher gone after Screenshot: $(msg layers)"
+	echo "ok   the control centre's Screenshot: the control centre and its catcher gone"
+fi
+
+# the screenshot's chooser, as the control centre's Screenshot starts it
+# (cabpatch spawns "sleep 0.3; cabbar shot"): shown over everything, with
+# the keyboard, its card drawn; gone when it's killed, the keyboard back
+msg spawn sh -c "sleep 0.3; '$CABBAR' shot" >/dev/null
+n=0
+until msg layers | grep -q '^cabbar-shot overlay'; do
+	[ "$n" -lt 60 ] || fail "the screenshot's chooser, shown: $(msg layers | tr '\n' ';')"
+	sleep 0.1
+	n=$((n + 1))
+done
+echo "--- the screenshot's chooser: $(msg layers | grep '^cabbar-shot')"
+msg layers | grep '^cabbar-shot' | grep -q keyboard || fail "the chooser has the keyboard: $(msg layers | grep '^cabbar-shot')"
+pkill -f "cabbar shot" || true
+n=0
+while msg layers | grep -q '^cabbar-shot'; do
+	[ "$n" -lt 50 ] || fail "the chooser gone: $(msg layers)"
+	sleep 0.1
+	n=$((n + 1))
+done
+echo "ok   the screenshot's chooser: over everything, with the keyboard, and gone again"
+
 # the minimal style's bar, a wallpaper, and the menu
 msg spawn "$CABBAR" minimal >/dev/null
 wait_until layers '^cabbar-minimal top 0 [0-9]* [0-9]* 24$'

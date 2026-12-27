@@ -526,6 +526,17 @@ object bar : gui.window {
 			Quiet = Control.Quiet
 			changed_notices
 		}
+		if Control.Asked == "shot" {
+			// (Screenshot: the control centre's gone, and so's the catcher
+			// over the screen that it had: left there, unseen, it took every
+			// click and the keyboard while the chooser came and went)
+			// (it's hidden itself already, so close_panels wouldn't see it open)
+			Control.Asked = ""
+			close_panels
+			str Was = PanelScreen.copy
+			cover Was, false
+			show_popups
+		}
 		if Control.Asked == "close" {
 			// (Escape in it: closed, as a click away would)
 			Control.Asked = ""
@@ -1418,6 +1429,16 @@ int main int Argc, str Argv[] {
 		if cabbar_ask What {
 			return 0
 		}
+	}
+	// `cabbar control`, `cabbar bell`: the control centre or the
+	// notifications, shown by the bar running (none running: nothing to show them)
+	if Argc >= 2 && (Argv[1] == "control" || Argv[1] == "bell") {
+		str What = Argv[1].copy
+		if cabbar_ask What {
+			return 0
+		}
+		stderr println "cabbar " + What + ": no bar running to show it"
+		return 1
 	}
 	// `cabbar welcome`: Cabpatch's tour (--first: unless it's been seen)
 	if Argc >= 2 && Argv[1] == "welcome" {
