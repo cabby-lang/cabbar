@@ -341,6 +341,9 @@ object tray : gui.window {
 
 	void build {
 		set_title "cabbar-notifications"
+		// (over the catcher, always: both on the top layer, the one made last
+		// was over the other, and a click on it went to the catcher)
+		set_layer "overlay"
 		set_panel "top right"
 		set_margins BAR_HEIGHT + 8, 8, 0, 0
 		set_room -1
