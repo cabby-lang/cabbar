@@ -481,10 +481,6 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 	echo "--- the pointer at $(msg 'pointer?')"
 	msg button down >/dev/null
 	msg button up >/dev/null
-	for t in 1 2 3 4 5 6; do
-		echo "--- ${t}: $(pgrep -af 'cabbar|sleep 0' | grep -v gdb | tr '\n' ';') / $(msg layers | tr '\n' ';')"
-		sleep 0.25
-	done
 	n=0
 	until msg layers | grep -q '^cabbar-shot overlay'; do
 		[ "$n" -lt 60 ] || fail "Screenshot pressed: the chooser shown: $(msg layers | tr '\n' ';'); in the log: $(grep -n 'shot\|control' "$LOG" | tail -8 | tr '\n' ';')"
