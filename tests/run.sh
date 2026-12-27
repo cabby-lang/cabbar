@@ -480,7 +480,7 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 	msg button up >/dev/null
 	n=0
 	until msg layers | grep -q '^cabbar-shot overlay'; do
-		[ "$n" -lt 60 ] || fail "Screenshot pressed: the chooser shown: $(msg layers | tr '\n' ';')"
+		[ "$n" -lt 60 ] || fail "Screenshot pressed: the chooser shown: $(msg layers | tr '\n' ';'); in the log: $(grep -n 'shot\|control' "$LOG" | tail -8 | tr '\n' ';')"
 		sleep 0.1
 		n=$((n + 1))
 	done
