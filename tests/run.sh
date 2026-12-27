@@ -463,6 +463,14 @@ echo "ok   cabbar keys: over everything ($(msg layers | grep '^cabbar-keys'))"
 # catcher over the screen gone with it (left there, unseen, it took every
 # click and the keyboard: the freeze)
 if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+	# (the keys, over everything, closed first: asked again)
+	timeout 10 "$CABBAR" keys || true
+	n=0
+	while msg layers | grep -q '^cabbar-keys'; do
+		[ "$n" -lt 50 ] || fail "the keys closed, asked again: $(msg layers)"
+		sleep 0.1
+		n=$((n + 1))
+	done
 	timeout 10 "$CABBAR" control || fail "cabbar control, asking the bar"
 	wait_until layers '^cabbar-control '
 	echo "--- the control centre shown: $(msg layers | tr '\n' ';')"
