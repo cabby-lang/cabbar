@@ -248,7 +248,7 @@ object launcher : gui.window {
 	gui.canvas C
 	list program Programs
 	list program Found      // what's shown: those matching what's typed
-	str Typed
+	look.text_box Searched   // what's typed: the search
 	int Chosen
 	bool Done                // acted on (a program started): once a showing
 	long Since               // when it was shown
@@ -269,6 +269,7 @@ object launcher : gui.window {
 		C = add_canvas 0, 0
 		C.on_draw draw
 		C.on_click clicked
+		C.on_mouse_move dragged
 		on_key typed
 		Programs = launcher.programs
 		ReadWith = launcher.folders_now
@@ -282,7 +283,7 @@ object launcher : gui.window {
 	void fresh {
 		Done = false
 		Since = look.now_ms
-		Typed = ""
+		Searched.set ""
 		Shows++
 		Told = false
 		// (read again only if programs have come or gone, or one's been started)
@@ -300,7 +301,7 @@ object launcher : gui.window {
 	void find {
 		Found.clear
 		Chosen = 0
-		str Look = Typed.lower
+		str Look = Searched.Text.lower
 		for P in Programs {
 			if Found.length >= MOST_SHOWN {
 				break
@@ -375,16 +376,15 @@ object launcher : gui.window {
 		look.icon C, "search", X + 16.0, Y + 17.0, 18.0, SUBTEXT
 		// (for a screen reader: the search, and each program found)
 		int Search = C.part "entry", "Search programs", X, Y, 380.0, 52.0
-		C.part_detail Search, Typed.length > 0 ? Typed : "nothing typed"
+		C.part_detail Search, Searched.Text.length > 0 ? Searched.Text : "nothing typed"
 		C.set_font "Sans 15"
-		if Typed.length == 0 {
+		if Searched.Text.length == 0 {
 			C.set_color SUBTEXT
 			C.write X + 46.0, Y + 16.0, "Search programs"
-		} else {
-			C.set_color TEXT
-			C.write X + 46.0, Y + 16.0, Typed
-			C.fill_rectangle X + 47.0 + C.text_width(Typed), Y + 15.0, 2, 22
 		}
+		C.set_color TEXT
+		Searched.Size = 15.0
+		Searched.draw C, X + 46.0, Y + 8.0, 318.0, 36.0, true
 		// a card for each program found
 		double At = Y + 60.0
 		for i in Found.length {
@@ -433,7 +433,7 @@ object launcher : gui.window {
 			launcher.say "  (drawn: " + C.width.text + "x" + C.height.text + ")"
 		}
 		Told = true
-		if Found.length == 0 && Typed.length > 0 {
+		if Found.length == 0 && Searched.Text.length > 0 {
 			look.card_at C, X, At, 380.0, 52.0
 			C.set_color SUBTEXT
 			C.set_font "Sans 13"
@@ -485,20 +485,33 @@ object launcher : gui.window {
 			if Chosen > 0 {
 				Chosen--
 			}
-		} else if K == "backspace" {
-			if Typed.length > 0 {
-				Typed = Typed[0 to Typed.length - 2]
+		} else {
+			// (the box's own keys: typing, the arrows, Shift choosing,
+			// Backspace, Delete, Ctrl+A, C, X, V)
+			str Was = Searched.Text.copy
+			if Searched.key K {
+				if Searched.Text != Was {
+					find
+				}
 			}
-			find
-		} else if K.length == 1 {
-			Typed = Typed + K
-			find
 		}
 		C.redraw
 	}
 
+	// the mouse dragged across what's typed: chosen
+	void dragged {
+		if Searched.drag((double)C.mouse_x) {
+			C.redraw
+		}
+	}
+
 	// a card starts its program; anywhere else closes
 	void clicked {
+		// (the search: the caret where it's clicked; a double click, all of it)
+		if Searched.press((double)C.mouse_x, (double)C.mouse_y, C.clicks) {
+			C.redraw
+			return
+		}
 		double X = (double)C.mouse_x - left
 		double Y = (double)C.mouse_y - top - 60.0
 		if X >= 0.0 && X < 380.0 && Y >= 0.0 {

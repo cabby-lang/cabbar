@@ -179,7 +179,7 @@ object keyhelp : gui.window {
 	gui.canvas C
 	list binding All
 	list binding Shown
-	str Typed
+	look.text_box Searched   // what's typed: the search
 	int Chosen
 	list str Lines             // Cabpatch's, if they're given (else asked for)
 	double Offset              // the keys scrolled down, when there are more than fit
@@ -213,7 +213,7 @@ object keyhelp : gui.window {
 		Since = look.now_ms
 		Lines = cabpatch.keys
 		All = keyhelp.bindings Lines
-		Typed = ""
+		Searched.set ""
 		Offset = 0.0
 		find
 	}
@@ -222,7 +222,7 @@ object keyhelp : gui.window {
 		Shown.clear
 		Chosen = 0
 		Offset = 0.0
-		str Look = Typed.lower
+		str Look = Searched.Text.lower
 		for B in All {
 			str Keys = B.Keys.join(" ").lower
 			if Look.length == 0 || B.What.lower.contains(Look) || Keys.contains(Look) {
@@ -339,17 +339,16 @@ object keyhelp : gui.window {
 		look.icon C, "keyboard", X + 16.0, Y + 17.0, 18.0, SUBTEXT
 		// (for a screen reader: the search, then each key seen as an item)
 		int Search = C.part "entry", "Search the keys", X, Y, W, 52.0
-		C.part_detail Search, Typed.length > 0 ? Typed : "nothing typed"
+		C.part_detail Search, Searched.Text.length > 0 ? Searched.Text : "nothing typed"
 		int Lit = -1
 		C.set_font "Sans 15"
-		if Typed.length == 0 {
+		if Searched.Text.length == 0 {
 			C.set_color SUBTEXT
 			C.write X + 46.0, Y + 16.0, "Search the keys"
-		} else {
-			C.set_color TEXT
-			C.write X + 46.0, Y + 16.0, Typed
-			C.fill_rectangle X + 47.0 + C.text_width(Typed), Y + 15.0, 2, 22
 		}
+		C.set_color TEXT
+		Searched.Size = 15.0
+		Searched.draw C, X + 46.0, Y + 8.0, W - 62.0, 36.0, true
 		double Ly = Y + 60.0
 		double Lh = list_height
 		if Shown.length == 0 {
@@ -495,22 +494,25 @@ object keyhelp : gui.window {
 				Chosen--
 			}
 			show_chosen
-		} else if K == "backspace" {
-			if Typed.length > 0 {
-				Typed = Typed[0 to Typed.length - 2]
+		} else {
+			// (the box's own keys: typing, the arrows, Shift choosing,
+			// Backspace, Delete, Ctrl+A, C, X, V)
+			str Was = Searched.Text.copy
+			if Searched.key(K) && Searched.Text != Was {
+				find
+				scroll_to Offset
 			}
-			find
-			scroll_to Offset
-		} else if K.length == 1 {
-			Typed = Typed + K
-			find
-			scroll_to Offset
 		}
 		C.redraw
 	}
 
 	// outside the cards closes it; a row lights
 	void clicked {
+		// (the search: the caret where it's clicked)
+		if Searched.press((double)C.mouse_x, (double)C.mouse_y, C.clicks) {
+			C.redraw
+			return
+		}
 		double X = (double)C.mouse_x - left
 		double Y = (double)C.mouse_y
 		double Ly = top + 60.0

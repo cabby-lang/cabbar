@@ -101,7 +101,7 @@ object control : gui.window {
 	bool Scanning
 	bool Searching             // Bluetooth looking for devices nearby
 	str Asking                 // the network a password's being typed for
-	str Password
+	look.text_box PassBox    // a network's password, being typed (dots)
 	process Doing              // joining a network, connecting a device
 	bool Busy
 	str BusyWith               // what's being joined or connected
@@ -667,6 +667,11 @@ object control : gui.window {
 	}
 
 	void clicked {
+		// (a password being typed: the caret where it's clicked)
+		if Asking.length > 0 && PassBox.press((double)C.mouse_x, (double)C.mouse_y, C.clicks) {
+			C.redraw
+			return
+		}
 		double X = (double)C.mouse_x
 		str Does = zone_at X, (double)C.mouse_y
 		act Does, X
@@ -741,7 +746,7 @@ object control : gui.window {
 	void open_page const str &Which {
 		Page = Which.copy
 		Asking = ""
-		Password = ""
+		PassBox.set ""
 		Failed = ""
 		if Page == "wifi" {
 			if !WifiOn && HasWifi {
@@ -769,7 +774,7 @@ object control : gui.window {
 		}
 		Page = ""
 		Asking = ""
-		Password = ""
+		PassBox.set ""
 		Failed = ""
 		read_all
 	}
@@ -996,17 +1001,13 @@ object control : gui.window {
 			C.round_rectangle 16.5, Y + 22.5, W - 33.0 - 96.0, 35.0, look.control_radius
 			C.set_font "Sans 14"
 			C.set_color TEXT
-			str Dots = ""
-			for k in Password.length {
-				if !look.inside_a_letter(Password, k) {
-					Dots = Dots + "•"
-				}
-			}
-			C.write 28.0, Y + 31.0, look.fitted(C, Dots + "|", W - 32.0 - 96.0 - 24.0)
+			PassBox.Secret = true
+			PassBox.Size = 14.0
+			PassBox.draw C, 28.0, Y + 22.0, W - 32.0 - 96.0 - 24.0, 36.0, true
 			C.set_font "Sans Bold 13"
 			look.button C, W - 16.0 - 88.0, Y + 24.0, 88.0, "Join", ACCENT, ON_ACCENT
 			str For = Asking.copy
-			mark "entry", "The password for " + For, Password.length.text + " letters typed", 16.0, Y + 22.0, W - 32.0 - 96.0, 36.0, ""
+			mark "entry", "The password for " + For, PassBox.Text.length.text + " letters typed", 16.0, Y + 22.0, W - 32.0 - 96.0, 36.0, ""
 			mark "button", "Join", For, W - 16.0 - 88.0, Y + 22.0, 88.0, 36.0, "join"
 			Y += 88.0
 		}
@@ -1068,7 +1069,7 @@ object control : gui.window {
 			}
 			if RowLocked[I] {
 				Asking = Key.copy
-				Password = ""
+				PassBox.set ""
 				return
 			}
 			Asking = ""
@@ -1088,13 +1089,13 @@ object control : gui.window {
 	}
 
 	void join {
-		if Asking.length == 0 || Password.length == 0 || Busy {
+		if Asking.length == 0 || PassBox.Text.length == 0 || Busy {
 			return
 		}
 		str Network = Asking.copy
-		str Command = "nmcli device wifi connect " + control.quoted(Network) + " password " + control.quoted(Password)
+		str Command = "nmcli device wifi connect " + control.quoted(Network) + " password " + control.quoted(PassBox.Text)
 		Asking = ""
-		Password = ""
+		PassBox.set ""
 		start Network, Command
 	}
 
@@ -1144,7 +1145,7 @@ object control : gui.window {
 		if K == "escape" {
 			if Asking.length > 0 {
 				Asking = ""
-				Password = ""
+				PassBox.set ""
 			} else if Page.length > 0 {
 				leave_page
 				Lit = -1
@@ -1152,6 +1153,9 @@ object control : gui.window {
 				Asked = "close"
 				return
 			}
+		} else if Typing && K != "tab" && K != "shift+tab" && PassBox.key(K) {
+			// (the password's own keys: typing, the arrows, Shift choosing,
+			// Backspace, Delete, Ctrl+A, X, V)
 		} else if K == "tab" || K == "down" {
 			move_lit 1
 		} else if K == "shift+tab" || K == "up" {
@@ -1172,15 +1176,6 @@ object control : gui.window {
 				Lit = -1
 				first_lit
 			}
-		} else if K.length == 1 && Asking.length > 0 {
-			// (a key that types, said as a key: as a test's script says them)
-			Password = Password + K
-		} else if K == "backspace" && Password.length > 0 {
-			long Cut = Password.length - 1
-			while Cut > 0 && look.inside_a_letter(Password, Cut) {
-				Cut--
-			}
-			Password = Cut > 0 ? Password[0 to Cut - 1] : ""
 		}
 		fit
 		C.redraw
@@ -1190,7 +1185,8 @@ object control : gui.window {
 		if Asking.length == 0 {
 			return
 		}
-		Password = Password + typed_text
+		str Got = typed_text
+		PassBox.insert Got
 		C.redraw
 	}
 
@@ -1231,6 +1227,10 @@ object control : gui.window {
 	// a slider dragged: its level, set at most every tenth of a second
 	void moved {
 		if !gui.mouse_held {
+			return
+		}
+		if Asking.length > 0 && PassBox.drag((double)C.mouse_x) {
+			C.redraw
 			return
 		}
 		str Does = zone_at((double)C.mouse_x, (double)C.mouse_y)

@@ -79,7 +79,7 @@ object polkit_card : gui.window {
 	str Action
 	list str Users            // who can say yes: their login names
 	int User
-	str Typed
+	look.text_box Pass       // the password as it's typed (dots)
 	bool Checking
 	str Said                  // what PAM or the helper said, or what went wrong
 	bool SaidBad
@@ -178,7 +178,7 @@ object polkit_card : gui.window {
 				User = (int)Users.find("root")
 			}
 			Later = Bus.answer_later
-			Typed = ""
+			Pass.set ""
 			Said = ""
 			SaidBad = false
 			Checking = false
@@ -209,7 +209,7 @@ object polkit_card : gui.window {
 		if Helper.is_running {
 			Helper.stop
 		}
-		Typed = ""
+		Pass.set ""
 		Checking = false
 		if Later == -1 {
 			// (a test's card: said, and closed)
@@ -234,7 +234,7 @@ object polkit_card : gui.window {
 	// the password given to polkit's helper: started, told who and the
 	// cookie, and it asks (PAM's prompts) as it goes
 	void check {
-		if Typed.length == 0 || Checking || Later == 0 {
+		if Pass.Text.length == 0 || Checking || Later == 0 {
 			return
 		}
 		str Who = Users[User].copy
@@ -243,10 +243,10 @@ object polkit_card : gui.window {
 		SaidBad = false
 		if Later == -1 {
 			// (a test's: POLKIT_TEST_PASSWORD's, never a helper's)
-			if shell.has("POLKIT_TEST_PASSWORD") && Typed == shell.get("POLKIT_TEST_PASSWORD") {
+			if shell.has("POLKIT_TEST_PASSWORD") && Pass.Text == shell.get("POLKIT_TEST_PASSWORD") {
 				finish true, ""
 			} else {
-				Typed = ""
+				Pass.set ""
 				Said = "That's not the password"
 				SaidBad = true
 				ShakeFrom = look.now_ms
@@ -277,7 +277,7 @@ object polkit_card : gui.window {
 	void heard {
 		str L = Helper.line
 		if L.starts_with("PAM_PROMPT_ECHO_OFF") || L.starts_with("PAM_PROMPT_ECHO_ON") {
-			Helper.send Typed + "\n"
+			Helper.send Pass.Text + "\n"
 		} else if L.starts_with "PAM_ERROR_MSG " {
 			Said = L[14 to].trim
 			SaidBad = true
@@ -289,7 +289,7 @@ object polkit_card : gui.window {
 			return
 		} else if L.trim == "FAILURE" {
 			Checking = false
-			Typed = ""
+			Pass.set ""
 			Said = "That's not the password"
 			SaidBad = true
 			ShakeFrom = look.now_ms
@@ -300,7 +300,7 @@ object polkit_card : gui.window {
 	void helper_ended {
 		if Checking {
 			Checking = false
-			Typed = ""
+			Pass.set ""
 			if Said.length == 0 {
 				Said = "The password couldn't be checked"
 				SaidBad = true
@@ -319,7 +319,8 @@ object polkit_card : gui.window {
 		if Checking {
 			return
 		}
-		Typed = Typed + typed_text
+		str Got = typed_text
+		Pass.insert Got
 		Said = ""
 		SaidBad = false
 		C.redraw
@@ -336,14 +337,12 @@ object polkit_card : gui.window {
 		}
 		if K == "enter" {
 			check
-		} else if K == "backspace" && Typed.length > 0 {
-			long At = Typed.length - 1
-			while At > 0 && look.inside_a_letter(Typed, At) {
-				At--
-			}
-			Typed = At > 0 ? Typed[0 to At - 1] : ""
 		} else if K == "ctrl+u" {
-			Typed = ""
+			Pass.set ""
+		} else if K.length > 1 {
+			// (the box's own keys: Backspace and Delete a letter at a time,
+			// the arrows, Shift choosing, Ctrl+A, X, V; typing comes as text)
+			Pass.key K
 		}
 		C.redraw
 	}
@@ -370,6 +369,11 @@ object polkit_card : gui.window {
 	}
 
 	void clicked {
+		// (in the password: the caret there)
+		if !Checking && Pass.press((double)C.mouse_x, (double)C.mouse_y, C.clicks) {
+			C.redraw
+			return
+		}
 		double X = (double)C.mouse_x - card_x
 		double Y = (double)C.mouse_y - card_y
 		if Y >= 188.0 && Y < 220.0 && X >= 228.0 && X < 318.0 {
@@ -379,7 +383,7 @@ object polkit_card : gui.window {
 		} else if Y >= 60.0 && Y < 84.0 && Users.length > 1 && !Checking {
 			// (another who can say yes)
 			User = (User + 1) % (int)Users.length
-			Typed = ""
+			Pass.set ""
 			Said = ""
 		}
 		C.redraw
@@ -416,7 +420,7 @@ object polkit_card : gui.window {
 		int Entry = C.part "entry", As + " password", X + 16.0, Ey, W - 32.0, 44.0
 		// (Caps Lock on: its sign at the box's end, and said)
 		bool Caps = gui.caps_lock && !Checking
-		C.part_detail Entry, (Typed.length == 0 ? "nothing typed" : "typed") + (Caps ? ", Caps Lock is on" : "")
+		C.part_detail Entry, (Pass.Text.length == 0 ? "nothing typed" : "typed") + (Caps ? ", Caps Lock is on" : "")
 		if Caps {
 			look.caps_lock_sign C, X + W - 16.0 - 30.0, Ey + 12.0, 20.0
 		}
@@ -425,22 +429,15 @@ object polkit_card : gui.window {
 		if Checking {
 			C.set_color SUBTEXT
 			C.write X + 30.0, Ey + 12.0, "Checking…"
-		} else if Typed.length == 0 {
-			C.set_color FAINT
-			C.write X + 34.0, Ey + 12.0, "Password"
-			C.set_color TEXT
-			C.fill_rectangle X + 30.0, Ey + 11.0, 2, 22
 		} else {
-			int Letters = 0
-			for i in Typed.length {
-				if !look.inside_a_letter(Typed, (long)i) {
-					Letters++
-				}
+			if Pass.Text.length == 0 {
+				C.set_color FAINT
+				C.write X + 34.0, Ey + 12.0, "Password"
 			}
-			str Dots = "●".repeat Letters > 30 ? 30 : Letters
 			C.set_color TEXT
-			C.write X + 30.0, Ey + 12.0, Dots
-			C.fill_rectangle X + 31.0 + C.text_width(Dots), Ey + 11.0, 2, 22
+			Pass.Secret = true
+			Pass.Size = 14.0
+			Pass.draw C, X + 30.0, Ey + 4.0, W - 30.0 - 44.0, 36.0, true
 		}
 		if Said.length > 0 {
 			C.set_font "Sans 12"

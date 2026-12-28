@@ -76,7 +76,7 @@ object lock_screen : gui.window {
 	images.picture Ready      // the wallpaper blurred, the screen's size
 	int ReadyWidth
 	int ReadyHeight
-	str Typed                // the password as it's typed (never written out)
+	look.text_box Pass       // the password as it's typed (never written out; dots)
 	bool Checking            // Enter pressed: PAM's checking it
 	str Said                 // what's gone wrong: "That's not your password"
 	long ShakeFrom           // when the card began to shake (0: still)
@@ -116,7 +116,7 @@ object lock_screen : gui.window {
 				}
 				Said = "That's not your password"
 				ShakeFrom = look.now_ms
-				Typed = ""
+				Pass.set ""
 			}
 			C.redraw
 			return
@@ -139,22 +139,22 @@ object lock_screen : gui.window {
 	// Enter: the password checked (in a test's script, against
 	// CABLOCK_TEST_PASSWORD, as nothing's really locked)
 	void check {
-		if Typed.length == 0 || Checking {
+		if Pass.Text.length == 0 || Checking {
 			return
 		}
 		Said = ""
 		if shell.has "CABBY_GUI_SCRIPT" {
-			bool Right = shell.has("CABLOCK_TEST_PASSWORD") && Typed == shell.get("CABLOCK_TEST_PASSWORD")
+			bool Right = shell.has("CABLOCK_TEST_PASSWORD") && Pass.Text == shell.get("CABLOCK_TEST_PASSWORD")
 			if Right {
 				unlocked
 			} else {
 				Said = "That's not your password"
 				ShakeFrom = look.now_ms
-				Typed = ""
+				Pass.set ""
 			}
 			return
 		}
-		if !secrets.begin_login_check("cablock", Typed) {
+		if !secrets.begin_login_check("cablock", Pass.Text) {
 			Said = "The password can't be checked"
 			return
 		}
@@ -162,7 +162,7 @@ object lock_screen : gui.window {
 	}
 
 	void unlocked {
-		Typed = ""
+		Pass.set ""
 		gui.unlock
 		if shell.has "CABBY_GUI_SCRIPT" {
 			println "unlocked"
@@ -174,7 +174,8 @@ object lock_screen : gui.window {
 		if Checking {
 			return
 		}
-		Typed = Typed + typed_text
+		str Got = typed_text
+		Pass.insert Got
 		Said = ""
 		C.redraw
 	}
@@ -186,24 +187,21 @@ object lock_screen : gui.window {
 		}
 		if K == "enter" {
 			check
-		} else if K == "backspace" {
-			if Typed.length > 0 {
-				// (a letter at a time, not a byte: é, Greek, as typed)
-				long At = Typed.length - 1
-				while At > 0 && look.inside_a_letter(Typed, At) {
-					At--
-				}
-				Typed = At > 0 ? Typed[0 to At - 1] : ""
-			}
 		} else if K == "escape" || K == "ctrl+u" {
-			Typed = ""
+			Pass.set ""
 			Said = ""
+		} else if K.length > 1 {
+			// (the box's own keys: Backspace and Delete a letter at a time,
+			// the arrows, Shift choosing, Ctrl+A, X, V; typing comes as text)
+			Pass.key K
 		}
 		C.redraw
 	}
 
 	void clicked {
-		// (a click on another screen's card: it takes the keys there)
+		// (a click on another screen's card: it takes the keys there; in
+		// the password, the caret there)
+		Pass.press (double)C.mouse_x, (double)C.mouse_y, C.clicks
 		C.redraw
 	}
 
@@ -300,7 +298,7 @@ object lock_screen : gui.window {
 		int Entry = C.part "entry", "Your password", X, Ey, W, 52.0
 		// (Caps Lock on: its sign at the card's end, and said)
 		bool Caps = gui.caps_lock && !Checking
-		C.part_detail Entry, (Typed.length == 0 ? "nothing typed" : "typed") + (Caps ? ", Caps Lock is on" : "")
+		C.part_detail Entry, (Pass.Text.length == 0 ? "nothing typed" : "typed") + (Caps ? ", Caps Lock is on" : "")
 		C.focus_part Entry
 		if Caps {
 			look.caps_lock_sign C, X + W - 40.0, Ey + 15.0, 22.0
@@ -309,23 +307,16 @@ object lock_screen : gui.window {
 		if Checking {
 			C.set_color SUBTEXT
 			C.write X + 46.0, Ey + 16.0, "Checking…"
-		} else if Typed.length == 0 {
-			C.set_color SUBTEXT
-			C.write X + 52.0, Ey + 16.0, "Your password"
-			C.set_color TEXT
-			C.fill_rectangle X + 46.0, Ey + 15.0, 2, 22
 		} else {
-			// (a dot a letter, not a byte)
-			int Letters = 0
-			for i in Typed.length {
-				if !look.inside_a_letter(Typed, (long)i) {
-					Letters++
-				}
+			if Pass.Text.length == 0 {
+				C.set_color SUBTEXT
+				C.write X + 52.0, Ey + 16.0, "Your password"
 			}
-			str Dots = "●".repeat Letters > 24 ? 24 : Letters
+			// (a dot a letter, not a byte)
 			C.set_color TEXT
-			C.write X + 46.0, Ey + 16.0, Dots
-			C.fill_rectangle X + 47.0 + C.text_width(Dots), Ey + 15.0, 2, 22
+			Pass.Secret = true
+			Pass.Size = 15.0
+			Pass.draw C, X + 46.0, Ey + 8.0, W - 46.0 - 48.0, 36.0, true
 		}
 		if Said.length > 0 {
 			C.set_font "Sans 13"
