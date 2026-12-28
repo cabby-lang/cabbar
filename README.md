@@ -9,8 +9,8 @@ drawn in lines of one weight.
 
 ## Building
 
-Cabby 1.99.0 or newer (its gui windows as panels, which change size
-while they show, SVG icons, screens read and keys typed), with SDL 3:
+Cabby 1.127.1 or newer (its gui windows as panels, which change size
+while they show, SVG icons, screens read and keys typed, a password's dot chosen), with SDL 3:
 
 ```
 make

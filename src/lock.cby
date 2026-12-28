@@ -315,6 +315,7 @@ object lock_screen : gui.window {
 			// (a dot a letter, not a byte)
 			C.set_color TEXT
 			Pass.Secret = true
+			Pass.Dot = "●"   // (Cabgreet's, as big)
 			Pass.Size = 15.0
 			Pass.draw C, X + 46.0, Ey + 8.0, W - 46.0 - 48.0, 36.0, true
 		}
