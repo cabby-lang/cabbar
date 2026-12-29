@@ -9,7 +9,7 @@ drawn in lines of one weight.
 
 ## Building
 
-Cabby 1.127.1 or newer (its gui windows as panels, which change size
+Cabby 1.130.0 or newer (its gui windows as panels, which change size
 while they show, SVG icons, screens read and keys typed, a password's dot chosen), with SDL 3:
 
 ```
@@ -101,7 +101,9 @@ hicolor, where programs put their own, SVG or PNG.
 notifications come to it. Each comes as a card at the top right for five
 seconds (or as long as the program asks; an urgent one stays until it's
 dismissed), up to three at once. A click on one does what the program
-offers first (opens the mail, say); its ✕ dismisses it. The bell shows a
+offers first (opens the mail, say); its own buttons, if it has any
+(**Reply**, **Call back**), are under it, each doing that; its ✕
+dismisses it. The bell shows a
 dot for those not seen, and opens the list of them: a click on a card
 opens it, all of it and the program's buttons (**Open**, **Reply**...)
 with **Mark as read**; **Quiet** holds the popups (urgent ones still
