@@ -68,7 +68,7 @@ out=$(panel popups "$(shot popups) press 1 200 50;")
 echo "$out" | grep -q "asked: open 1" || fail "a popup clicked: $out"
 out=$(panel popups "press 1 40 210;")
 echo "$out" | grep -q "asked: action 2 reply" || fail "a popup's Reply button: $out"
-out=$(panel popups "press 1 394 112;")
+out=$(panel popups "press 1 360 112;")
 echo "$out" | grep -q "asked: dismiss 2" || fail "a popup's X, the second: $out"
 echo "ok   a popup clicked opens it; its button (Reply) does its action; its X"
 panel greeter "wait 400; $(shot greeter-control)" >/dev/null
