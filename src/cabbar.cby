@@ -248,6 +248,7 @@ object bar : gui.window {
 		C.on_draw draw
 		C.on_click clicked
 		C.on_mouse_move hovered
+		C.set_hover false   // (what the mouse is over: lit its own way)
 		every time.milliseconds(100), tick
 		Watch.on_line changed
 		// (the first bar is told things to do, too: Super+d's launcher, at

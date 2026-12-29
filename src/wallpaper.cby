@@ -259,6 +259,9 @@ object wallpaper : gui.window {
 				C.set_color "@accent/45"
 				C.fill_round_rectangle X + 4.0, Y, SPOT_W - 8.0, SPOT_H - 4.0, 10.0
 			}
+			// (for a screen reader, and lit with the mouse over it)
+			int Spot = C.part "item", Names[i], X + 4.0, Y, SPOT_W - 8.0, SPOT_H - 4.0
+			C.part_selected Spot, Chosen == (int)i
 			// the kind's icon, on a tile
 			str Kind = wallpaper.icon_for Folder, Names[i]
 			double Tx = X + (SPOT_W - 52.0) / 2.0

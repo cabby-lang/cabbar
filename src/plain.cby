@@ -271,6 +271,9 @@ object plain_bar : gui.window {
 			C.fill_rectangle X + 1.0, 1, W - 2.0, PLAIN_HIGH - 2
 			C.set_color Focused ? plain.focused_text : (Shown ? plain.text : plain.dim)
 			C.write X + 8.0, 4, Parts[0]
+			// (for a screen reader, and lit with the mouse over it)
+			int Tab = C.part "tab", "Workspace " + Parts[0], X, 0.0, W, (double)PLAIN_HIGH
+			C.part_selected Tab, Focused
 			Numbers.add Parts[0].to_int
 			Lefts.add X
 			Rights.add X + W
@@ -427,6 +430,8 @@ object plain_menu : gui.window {
 				C.set_color plain.menu_text
 			}
 			C.write X + 8.0, 4, Found[i]
+			int Item = C.part "item", Found[i], X, 0.0, W, (double)PLAIN_HIGH
+			C.part_selected Item, (int)i == Chosen
 			ItemLefts.add X
 			ItemRights.add X + W
 			X += W

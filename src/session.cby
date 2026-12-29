@@ -29,6 +29,7 @@ object session : gui.window {
 		C.on_draw draw
 		C.on_click clicked
 		C.on_mouse_move moved
+		C.set_hover false   // (what the mouse is over: lit its own way)
 		on_key typed
 		Done = false
 		Since = look.now_ms
