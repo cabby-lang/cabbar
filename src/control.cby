@@ -695,7 +695,7 @@ object control : gui.window {
 			// (asked again now)
 			fetch_weather true
 		} else if Does == "wifi" && HasWifi {
-			shell.run_program {"nmcli", "radio", "wifi", WifiOn ? "off" : "on"}
+			shell.try_program {"nmcli", "radio", "wifi", WifiOn ? "off" : "on"}   // (refused: no panic; the next look says)
 			WifiOn = !WifiOn
 		} else if Does == "bluetooth" && BtThere {
 			if BtOn {
@@ -750,7 +750,7 @@ object control : gui.window {
 		Failed = ""
 		if Page == "wifi" {
 			if !WifiOn && HasWifi {
-				shell.run_program {"nmcli", "radio", "wifi", "on"}
+				shell.try_program {"nmcli", "radio", "wifi", "on"}
 				WifiOn = true
 			}
 			read_page
@@ -1023,7 +1023,7 @@ object control : gui.window {
 			leave_page
 		} else if Does == "switch" {
 			if Page == "wifi" {
-				shell.run_program {"nmcli", "radio", "wifi", WifiOn ? "off" : "on"}
+				shell.try_program {"nmcli", "radio", "wifi", WifiOn ? "off" : "on"}   // (refused: no panic; the next look says)
 				WifiOn = !WifiOn
 				Asking = ""
 				if WifiOn {

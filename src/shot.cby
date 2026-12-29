@@ -32,7 +32,7 @@ struct shot_box {
 
 // where screenshots go: Pictures/Screenshots (made if it isn't there)
 str shot.folder {
-	list str Ask = {"sh", "-c", "xdg-user-dir PICTURES 2>/dev/null"}
+	list str Ask = {"sh", "-c", "xdg-user-dir PICTURES 2>/dev/null || true"}   // (not there: ~/Pictures)
 	str Said = shell.run_program(Ask).trim
 	str Pictures = Said.length > 0 && Said != directories.home ? Said : directories.home + "/Pictures"
 	str Folder = Pictures + "/Screenshots"
