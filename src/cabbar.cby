@@ -765,8 +765,8 @@ object bar : gui.window {
 			}
 			return
 		}
-		int H = Pops.height_for((int)Shown.length)
 		Pops.Shown = Shown
+		int H = Pops.height_for((int)Pops.Shown.length)
 		Pops.set_size POPUP_WIDTH, H
 		if !Pops.showing {
 			Pops.show
@@ -790,6 +790,12 @@ object bar : gui.window {
 			return
 		}
 		if W[0] == "dismiss" {
+			dismiss Id, 2
+			return
+		}
+		// a button: its action, then it's gone
+		if W[0] == "action" && W.length >= 3 {
+			invoked Id, W[2 to].join(" ")
 			dismiss Id, 2
 			return
 		}

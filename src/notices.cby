@@ -18,6 +18,7 @@ use local icons
 
 const int POPUP_WIDTH = 380
 const int POPUP_CARD = 96        // a popup's card: the app, the summary, a line of the body
+const int POPUP_BUTTONS = 42     // and under them, its buttons (Reply, Call back), if it has any
 const int MOST_POPUPS = 3
 const int TRAY_WIDTH = 420
 const int TRAY_TALLEST = 720
@@ -243,8 +244,13 @@ list notice notices.kept {
 object popups : gui.window {
 	gui.canvas C
 	list notice Shown        // newest first
-	str Asked                // for the bar: "dismiss 12", "open 12"
+	str Asked                // for the bar: "dismiss 12", "open 12", "action 12 KEY"
 	notice_icons Icons
+	list str ZoneWhat        // (where each card's parts are, as they were drawn)
+	list double ZoneY
+	list double ZoneX
+	list double ZoneW
+	list double ZoneH
 
 	void build {
 		set_title "cabbar-popups"
@@ -260,17 +266,59 @@ object popups : gui.window {
 		C.on_click clicked
 	}
 
-	// how high it is for N cards
+	// how high it is, for the cards shown (each with its buttons, if any)
 	int height_for int N {
-		return N <= 0 ? POPUP_CARD : N * (POPUP_CARD + 8) - 8
+		if N <= 0 {
+			return POPUP_CARD
+		}
+		int H = 0
+		for i in Shown.length {
+			if (int)i < N {
+				H += card_height(i) + 8
+			}
+		}
+		return H - 8
+	}
+
+	// a card's height: taller with buttons (actions other than its click)
+	int card_height long I const {
+		return buttons_of(I).length > 0 ? POPUP_CARD + POPUP_BUTTONS : POPUP_CARD
+	}
+
+	// its buttons: each action but "default" (a click on it), key then label
+	list str buttons_of long I const {
+		list str Out
+		list str A = Shown[I].Actions.copy
+		long k = 0
+		while k + 1 < A.length {
+			if A[k] != "default" {
+				Out.add A[k].copy
+				Out.add notices.label(A[k], A[k + 1])
+			}
+			k += 2
+		}
+		return Out
+	}
+
+	void add_zone double X, double Y, double W, double H, const str &What {
+		ZoneX.add X
+		ZoneY.add Y
+		ZoneW.add W
+		ZoneH.add H
+		ZoneWhat.add What.copy
 	}
 
 	void draw {
 		C.fill_with "transparent"
+		ZoneX.clear
+		ZoneY.clear
+		ZoneW.clear
+		ZoneH.clear
+		ZoneWhat.clear
 		double Y = 0.0
 		for i in Shown.length {
 			draw_card Y, i
-			Y += (double)(POPUP_CARD + 8)
+			Y += (double)(card_height(i) + 8)
 		}
 	}
 
@@ -278,7 +326,10 @@ object popups : gui.window {
 		notice N = Shown[I].copy
 		double W = (double)POPUP_WIDTH
 		str Edge = N.Urgency == 2 ? DANGER.copy : BORDER.copy
-		look.card_edged C, 0.0, Y, W, (double)POPUP_CARD, Edge
+		double H = (double)card_height(I)
+		look.card_edged C, 0.0, Y, W, H, Edge
+		add_zone 0.0, Y, W, H, "open " + N.Id.text
+		add_zone W - 40.0, Y, 40.0, 36.0, "dismiss " + N.Id.text
 		Icons.draw C, N.Icon, 14.0, Y + 13.0, SUBTEXT
 		C.set_font "Sans 12"
 		C.set_color SUBTEXT
@@ -296,17 +347,39 @@ object popups : gui.window {
 		int Card = C.part "notification", N.Summary, 0.0, Y, W - 40.0, (double)POPUP_CARD
 		C.part_detail Card, N.App + ": " + N.Body.replace("\n", " ")
 		C.part "button", "Dismiss", W - 40.0, Y, 40.0, 36.0
+		// (its buttons: Reply, Call back... the first the program's main one)
+		list str B = buttons_of I
+		double X = 16.0
+		double By = Y + (double)POPUP_CARD - 6.0
+		long k = 0
+		while k + 1 < B.length {
+			bool First = k == 0
+			C.set_font First ? "Sans Bold 13" : "Sans 13"
+			double Bw = C.text_width(B[k + 1]) + 28.0
+			if X + Bw > W - 16.0 {
+				break
+			}
+			look.button C, X, By, Bw, B[k + 1], First ? ACCENT : BORDER, First ? ON_ACCENT : TEXT
+			add_zone X, By, Bw, 32.0, "action " + N.Id.text + " " + B[k]
+			C.part "button", B[k + 1], X, By, Bw, 32.0
+			X += Bw + 8.0
+			k += 2
+		}
 	}
 
-	// the X dismisses it; anywhere else on it opens it (its default action)
+	// the X dismisses it; a button does its action; anywhere else on it
+	// opens it (its default action): the last part drawn there
 	void clicked {
-		int I = C.mouse_y / (POPUP_CARD + 8)
-		if I < 0 || I >= (int)Shown.length {
-			return
+		double X = (double)C.mouse_x
+		double Y = (double)C.mouse_y
+		long i = ZoneWhat.length - 1
+		while i >= 0 {
+			if X >= ZoneX[i] && X < ZoneX[i] + ZoneW[i] && Y >= ZoneY[i] && Y < ZoneY[i] + ZoneH[i] {
+				Asked = ZoneWhat[i].copy
+				return
+			}
+			i--
 		}
-		double InY = (double)C.mouse_y - (double)(I * (POPUP_CARD + 8))
-		bool OnX = (double)C.mouse_x >= (double)POPUP_WIDTH - 40.0 && InY < 36.0
-		Asked = (OnX ? "dismiss " : "open ") + Shown[I].Id.text
 	}
 }
 
