@@ -130,7 +130,9 @@ object polkit_card : gui.window {
 		M.end_struct
 		str Locale = shell.has("LANG") ? shell.get("LANG") : "C"
 		M.add_str Locale
-		M.add_path POLKIT_AGENT_PATH
+		// (the agent's path as a string, not an object path: polkit's
+		// signature is (sa{sv})ss, and refused the call otherwise)
+		M.add_str POLKIT_AGENT_PATH
 		Bus.try_call M
 		if Bus.error.length > 0 {
 			stderr println "cabbar: not polkit's agent: " + Bus.error

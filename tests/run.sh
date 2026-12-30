@@ -282,6 +282,16 @@ if CABBY_GUI_SCRIPT="wait 200; key escape; wait 50; close" env -u SDL_VIDEO_DRIV
 	fail "cabbar pick-screen: Escape ends with 1 (nothing shared)"
 fi
 echo "ok   cabbar pick-screen: Share, and Escape"
+# registered as polkit's agent, where there's a polkit to register with:
+# the call itself taken (its arguments of the types polkit's asks for)
+if command -v busctl >/dev/null && busctl --system status org.freedesktop.PolicyKit1 >/dev/null 2>&1; then
+	out=$(XDG_SESSION_ID=${XDG_SESSION_ID:-1} cabby "$HERE/polkit_register.cby" 2>&1 || true)
+	case $out in *"does not match expected type"*|*InvalidArgs*) fail "polkit's agent: the call refused: $out" ;; esac
+	echo "ok   polkit's agent: its registration's call taken ($(echo "$out" | tail -1))"
+else
+	echo "(no polkit on a system bus here: its agent's registration not tried)"
+fi
+
 # the password a program asks for (polkit's agent's card, with no polkit:
 # POLKIT_TEST_PASSWORD's): a wrong one said so, the right one allowed;
 # Escape, cancelled
