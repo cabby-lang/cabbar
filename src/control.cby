@@ -143,7 +143,7 @@ object control : gui.window {
 		HasWifi = shell.program_status({"sh", "-c", "command -v nmcli >/dev/null"}) == 0
 		WifiOn = WifiName.length > 0
 		if HasWifi && !WifiOn {
-			WifiOn = shell.run("nmcli radio wifi 2>/dev/null || true").trim == "enabled"
+			WifiOn = shell.run("timeout 2 nmcli radio wifi 2>/dev/null || true").trim == "enabled"
 		}
 		BtThere = bluetooth.available
 		BtOn = BtThere && bluetooth.is_on
@@ -810,7 +810,7 @@ object control : gui.window {
 		}
 		WifiName = networks.wifi_name
 		list str Known = control.saved_networks
-		list str Lines = shell.run("nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no 2>/dev/null || true").split "\n"
+		list str Lines = shell.run("timeout 3 nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no 2>/dev/null || true").split "\n"
 		list str Names
 		list int Strength
 		list bool Using
@@ -1353,7 +1353,7 @@ str control.bluetooth_do const str &What, const str &Address {
 // the networks NetworkManager has saved (it joins those with no password asked)
 list str control.saved_networks {
 	list str Saved
-	for Line in shell.run("nmcli -t -f NAME,TYPE connection show 2>/dev/null || true").split "\n" {
+	for Line in shell.run("timeout 3 nmcli -t -f NAME,TYPE connection show 2>/dev/null || true").split "\n" {
 		list str F = control.nmcli_fields Line
 		if F.length >= 2 && F[1] == "802-11-wireless" {
 			Saved.add F[0].copy
