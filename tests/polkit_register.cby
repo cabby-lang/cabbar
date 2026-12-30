@@ -1,0 +1,15 @@
+// cabbar as polkit's agent: registered with polkit (tests/run.sh, where
+// there's a system bus with polkit on it). With no login session here,
+// polkit may say it can't tell which session it's for, but it mustn't
+// refuse the call itself (the agent's path once went as an object path,
+// and polkit's signature wants a string: never registered).
+
+use gui
+use dbus
+use local ../src/polkit
+
+int main {
+	polkit_card P
+	println "registered: " + (P.start ? "yes" : "no")
+	return 0
+}
