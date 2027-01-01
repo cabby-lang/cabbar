@@ -24,6 +24,7 @@ use networks
 use bluetooth
 use brightness
 use processes
+use threads
 use look
 use local cabpatch
 use local weather
@@ -32,6 +33,66 @@ const int CONTROL_WIDTH = 420
 const int TILE_HIGH = 64
 const int ROW_HIGH = 48          // a network's, or a device's, row in a list
 const int MOST_ROWS = 9
+
+// the computer asked how it is (the Wi-Fi, Bluetooth, the sound, the
+// printers...), on a thread of its own: a question that's slow to answer
+// (NetworkManager after the computer wakes, a print server that's stuck)
+// held the whole bar up, as it was asked on the window's thread every
+// couple of seconds while the control centre was open
+object control_asker : threads.worker {
+	bool Full                  // the Wi-Fi and Bluetooth too (every 10 s), not just what changes often
+	str WifiName
+	bool WifiOn
+	bool HasWifi
+	bool BtThere
+	bool BtOn
+	str BtDevice
+	int Volume
+	bool Muted
+	int Bright
+	str Player
+	str Title
+	str Artist
+	bool Playing
+	list str Jobs
+
+	void work {
+		if Full {
+			WifiName = networks.wifi_name
+			HasWifi = shell.program_status({"sh", "-c", "command -v nmcli >/dev/null"}) == 0
+			WifiOn = WifiName.length > 0
+			if HasWifi && !WifiOn {
+				WifiOn = shell.run("timeout 2 nmcli radio wifi 2>/dev/null || true").trim == "enabled"
+			}
+			BtThere = bluetooth.available
+			BtOn = BtThere && bluetooth.is_on
+			BtDevice = ""
+			if BtOn {
+				for D in bluetooth.devices {
+					if D.connected && BtDevice.length == 0 {
+						BtDevice = D.name.copy
+					}
+				}
+			}
+		}
+		Volume = volume.level
+		Muted = volume.muted
+		Bright = brightness.can_set ? brightness.level : -1
+		Player = media.player
+		Title = ""
+		Artist = ""
+		Playing = false
+		if Player.length > 0 {
+			Title = media.title
+			Artist = media.artist
+			Playing = media.playing
+		}
+		Jobs.clear
+		if printing.can_print {
+			Jobs = printing.jobs
+		}
+	}
+}
 
 object control : gui.window {
 	gui.canvas C
@@ -60,6 +121,9 @@ object control : gui.window {
 	list double ZoneW
 	list double ZoneH
 	int Ticks
+	control_asker Asker        // asks how the computer is, on its own thread
+	bool AskerBusy               // (it's asking: its fields are its till it's done)
+	bool AskFullNext
 	long LastSet               // when a slider last set its level, in ms (dragging sets few)
 
 	// what it shows, read every couple of seconds while it shows
@@ -131,6 +195,7 @@ object control : gui.window {
 		Fetch.on_line fetched
 		Scan.on_line scanned
 		Doing.on_line did
+		Asker.on_done asked_back
 		every time.milliseconds(500), tick
 		read_all
 		fit
@@ -138,26 +203,59 @@ object control : gui.window {
 
 	// ---- what it shows
 
+	// everything: the Wi-Fi and Bluetooth too (asked by the asker, its
+	// answers shown as they come)
 	void read_all {
-		WifiName = networks.wifi_name
-		HasWifi = shell.program_status({"sh", "-c", "command -v nmcli >/dev/null"}) == 0
-		WifiOn = WifiName.length > 0
-		if HasWifi && !WifiOn {
-			WifiOn = shell.run("timeout 2 nmcli radio wifi 2>/dev/null || true").trim == "enabled"
-		}
-		BtThere = bluetooth.available
-		BtOn = BtThere && bluetooth.is_on
-		BtDevice = ""
-		if BtOn {
-			for D in bluetooth.devices {
-				if D.connected && BtDevice.length == 0 {
-					BtDevice = D.name.copy
-				}
-			}
-		}
-		read_often
+		read_kernel
+		ask_how true
 		Screens = cabpatch.screens
 		read_weather
+	}
+
+	// (the asker set going, unless it's still asking: then a full asking
+	// is done next, if that's what this was)
+	void ask_how bool Full {
+		dark_now
+		if AskerBusy {
+			AskFullNext = AskFullNext || Full
+			return
+		}
+		Asker.Full = Full || AskFullNext
+		AskFullNext = false
+		AskerBusy = true
+		Asker.start
+	}
+
+	// the asker's answers, shown
+	void asked_back {
+		AskerBusy = false
+		Asker.wait
+		if Asker.Full {
+			WifiName = Asker.WifiName.copy
+			HasWifi = Asker.HasWifi
+			WifiOn = Asker.WifiOn
+			BtThere = Asker.BtThere
+			BtOn = Asker.BtOn
+			BtDevice = Asker.BtDevice.copy
+		}
+		// (a slider just moved: its own level kept, not what was asked before)
+		if gui.now_ms - LastSet > 1500 {
+			Volume = Asker.Volume
+			Muted = Asker.Muted
+			Bright = Asker.Bright
+		}
+		Player = Asker.Player.copy
+		Title = Asker.Title.copy
+		Artist = Asker.Artist.copy
+		Playing = Asker.Playing
+		Jobs = Asker.Jobs.copy
+		if AskFullNext {
+			ask_how true
+		}
+		if showing {
+			fit
+			C.redraw
+		}
 	}
 
 	// ---- the weather: what's kept, and asked for again, beside it, when
@@ -193,34 +291,28 @@ object control : gui.window {
 
 	// what changes from moment to moment
 	void read_often {
-		// (the dark style: "on daylight mocha", as Cabpatch says it)
-		list str Said = cabpatch.run("dark?").trim.split " "
-		Schemes = Said.length == 3 && Said[1] != Said[2]
-		Dark = Said.length > 0 && Said[0] == "on"
-		Volume = volume.level
-		Muted = volume.muted
-		Bright = brightness.can_set ? brightness.level : -1
-		Player = media.player
-		if Player.length > 0 {
-			Title = media.title
-			Artist = media.artist
-			Playing = media.playing
-		}
+		ask_how false
+		read_kernel
+	}
+
+	// (the kernel's own, read at once: here)
+	void read_kernel {
 		Cpu = os.cpu_use
 		list double L = os.load
 		Load = L.length > 0 ? L[0].text(2) : ""
 		MemUsed = os.memory_used
 		MemAll = os.memory_total
-		DiskFree = os.free_space directories_home
-		DiskAll = DiskFree + os.used_space(directories_home)
-		Jobs.clear
-		if printing.can_print {
-			Jobs = printing.jobs
-		}
+		str Home = shell.get "HOME"
+		DiskFree = os.free_space Home
+		DiskAll = DiskFree + os.used_space(Home)
 	}
 
-	str directories_home {
-		return shell.get "HOME"
+	// (the dark style: "on daylight mocha", as Cabpatch says it; asked here,
+	// of Cabpatch, which answers at once)
+	void dark_now {
+		list str Said = cabpatch.run("dark?").trim.split " "
+		Schemes = Said.length == 3 && Said[1] != Said[2]
+		Dark = Said.length > 0 && Said[0] == "on"
 	}
 
 	void tick {
