@@ -165,6 +165,10 @@ int main int Argc, str Argv[] {
 		control C
 		// (greeter: the login screen's, cabbar greeter's)
 		C.Greeter = Which == "greeter"
+		// (CABBAR_ASK_FIRST: its Wi-Fi and Bluetooth known before the
+		// presses, on a computer whose own tools are slow to answer too;
+		// not for the test that it's drawn before a slow one answers)
+		C.AskFirst = shell.has "CABBAR_ASK_FIRST"
 		C.run
 		println "asked:", C.Asked
 		println "weather:", C.Weather.Temperature, C.Weather.Says
