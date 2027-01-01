@@ -97,6 +97,25 @@ echo "$out" | grep -q "page: wifi rows: Home, Cafe: guests, Neighbours" || fail 
 grep -q "device wifi connect Neighbours password ab" "$XDG_RUNTIME_DIR/fake/joined" 2>/dev/null || fail "a network joined with the password typed: $(cat "$XDG_RUNTIME_DIR/fake/joined" 2>/dev/null)"
 echo "$out" | grep -q "failed: *$" || fail "joined, with nothing said against it: $out"
 echo "ok   the control centre: the weather, Wi-Fi's networks, and one joined with a password"
+# a slow question of the computer's (iwgetid, as NetworkManager can be as
+# the computer wakes): asked on a thread of its own, the control centre is
+# drawn as soon as it would be with a quick one, not held up by it
+mkdir -p "$XDG_RUNTIME_DIR/slow" "$XDG_RUNTIME_DIR/quick"
+printf '#!/bin/sh\nsleep 1.9\necho Home\n' >"$XDG_RUNTIME_DIR/slow/iwgetid"
+printf '#!/bin/sh\necho Home\n' >"$XDG_RUNTIME_DIR/quick/iwgetid"
+chmod +x "$XDG_RUNTIME_DIR/slow/iwgetid" "$XDG_RUNTIME_DIR/quick/iwgetid"
+drawn_after() {
+	rm -f "$XDG_RUNTIME_DIR/drawn.png"
+	From=$(date +%s%N)
+	(PATH="$XDG_RUNTIME_DIR/$1:$PATH"; export PATH; panel control "wait 10; shot $XDG_RUNTIME_DIR/drawn.png;" >/dev/null)
+	[ -f "$XDG_RUNTIME_DIR/drawn.png" ] || fail "the control centre, with a $1 iwgetid: never drawn"
+	echo $(( ($(stat -c %.9Y "$XDG_RUNTIME_DIR/drawn.png" | tr -d .) - From) / 1000000 ))
+}
+drawn_after quick >/dev/null   # (compiled once, beforehand)
+Quick=$(drawn_after quick)
+Slow=$(drawn_after slow)
+[ "$Slow" -lt $((Quick + 1000)) ] || fail "the control centre, held up by a slow iwgetid: drawn after $Slow ms (with a quick one, $Quick ms)"
+echo "ok   the control centre isn't held up by a slow question of the computer (drawn after $Slow ms; $Quick ms with a quick one)"
 # the launcher: nothing but its search until something's typed, the
 # first time; then those started before, most first
 mkdir -p "$HOME/.local/share/applications"
