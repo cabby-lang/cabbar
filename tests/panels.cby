@@ -151,7 +151,7 @@ int main int Argc, str Argv[] {
 	} else if Which == "keys" {
 		keyhelp K
 		// Cabpatch's own keys, as `cabpatch msg keys` says them
-		list str Keys = {"Super+Return spawn ${TERMINAL:-foot}", "Super+d spawn cabbar launcher", "Super+q close", "Super+j focus next", "Super+k focus prev", "Super+Shift+j swap next", "Super+Shift+Return master", "Super+h ratio -0.05", "Super+l ratio +0.05", "Super+f fullscreen", "Super+space float", "Super+Shift+e exit", "Super+Shift+c reload", "Super+period screen next", "Super+Shift+period move screen next", "Super+b spawn firefox"}
+		list str Keys = {"Super+Return spawn ${TERMINAL:-foot}", "Super+d spawn cabbar launcher", "Super+q close", "Super+j focus next", "Super+k focus prev", "Super+Shift+j swap next", "Super+Shift+Return master", "Super+h ratio -0.05", "Super+l ratio +0.05", "Super+f fullscreen", "Super+space float", "Super+Shift+e exit", "Super+Shift+c reload", "Super+period screen next", "Super+Shift+period move screen next", "Super+b spawn firefox", "Alt+k tell keyboard", "Alt+Shift+k keyboard next"}
 		for N in 9 {
 			Keys.add "Super+" + (N + 1).text + " workspace " + (N + 1).text
 		}
