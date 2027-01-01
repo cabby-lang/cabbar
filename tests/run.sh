@@ -42,7 +42,7 @@ BUS=
 finish() {
 	[ -n "$PID" ] && kill "$PID" 2>/dev/null || true
 	[ -n "$BUS" ] && kill "$BUS" 2>/dev/null || true
-	[ "$FAILED" = 0 ] || { echo "--- the log"; cat "$LOG"; }
+	[ "$FAILED" = 0 ] || { echo "--- the log"; cat "$LOG" 2>/dev/null || echo "(none yet: cabpatch not started)"; }
 	# (what a desktop's helpers mounted in the runtime folder, if any did)
 	for Mount in "$XDG_RUNTIME_DIR/doc" "$XDG_RUNTIME_DIR/gvfs"; do
 		[ -d "$Mount" ] && { fusermount -u "$Mount" 2>/dev/null || fusermount3 -u "$Mount" 2>/dev/null || true; }

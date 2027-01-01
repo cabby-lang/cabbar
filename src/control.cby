@@ -122,6 +122,7 @@ object control : gui.window {
 	list double ZoneH
 	int Ticks
 	control_asker Asker        // asks how the computer is, on its own thread
+	bool AskFirst              // (for tests: the first asking done before it's shown, on this thread, so its tiles are there to press however slow the computer's tools are)
 	bool AskerBusy               // (it's asking: its fields are its till it's done)
 	bool AskFullNext
 	long LastSet               // when a slider last set its level, in ms (dragging sets few)
@@ -222,6 +223,12 @@ object control : gui.window {
 		}
 		Asker.Full = Full || AskFullNext
 		AskFullNext = false
+		if AskFirst {
+			AskFirst = false
+			Asker.work
+			took_answers
+			return
+		}
 		AskerBusy = true
 		Asker.start
 	}
@@ -230,6 +237,11 @@ object control : gui.window {
 	void asked_back {
 		AskerBusy = false
 		Asker.wait
+		took_answers
+	}
+
+	// (what the asker found, taken)
+	void took_answers {
 		if Asker.Full {
 			WifiName = Asker.WifiName.copy
 			HasWifi = Asker.HasWifi
