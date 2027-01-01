@@ -91,7 +91,7 @@ case "$*" in
 esac
 NMCLI
 chmod +x "$XDG_RUNTIME_DIR/fake/nmcli"
-out=$(PATH="$XDG_RUNTIME_DIR/fake:$PATH"; export PATH; panel control "press 1 190 30; wait 100; $(shot control-wifi) press 1 200 185; wait 100; key a; key b; $(shot control-password) key enter; pause 1000; wait 100;")
+out=$(PATH="$XDG_RUNTIME_DIR/fake:$PATH"; export PATH CABBAR_ASK_FIRST=1; panel control "press 1 190 30; wait 100; $(shot control-wifi) press 1 200 185; wait 100; key a; key b; $(shot control-password) key enter; pause 1000; wait 100;")
 echo "$out" | grep -q "weather: 24° Partly cloudy" || fail "the weather card, as it's kept: $out"
 echo "$out" | grep -q "page: wifi rows: Home, Cafe: guests, Neighbours" || fail "Wi-Fi's list, each network once, the one joined first: $out"
 grep -q "device wifi connect Neighbours password ab" "$XDG_RUNTIME_DIR/fake/joined" 2>/dev/null || fail "a network joined with the password typed: $(cat "$XDG_RUNTIME_DIR/fake/joined" 2>/dev/null)"
