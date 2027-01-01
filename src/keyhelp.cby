@@ -134,6 +134,10 @@ str keyhelp.what const str &Command, str &Group {
 		return "Run the settings again"
 	} else if Verb == "exit" {
 		return "Leave Cabpatch"
+	} else if Command == "keyboard next" {
+		return "The next keyboard layout"
+	} else if Command == "keyboard prev" {
+		return "The keyboard layout before"
 	}
 	return Command.copy
 }
