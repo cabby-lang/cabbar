@@ -53,11 +53,23 @@ object reader {
 		return Bus.property(Who, Path, "org.a11y.atspi.Accessible", Name).str
 	}
 
+	bool Gone                    // the panel went (before its tree was read): said, not a panic
+
 	void walk const str &Path, int Depth {
-		str Role = ask(Path, "org.a11y.atspi.Accessible", "GetRoleName")[0].str
-		str Name = property(Path, "Name")
+		if Gone {
+			return
+		}
+		dbus.message Asked = dbus.method_call App, Path, "org.a11y.atspi.Accessible", "GetRoleName"
+		json Said = Bus.try_call Asked
+		if Bus.error.length > 0 {
+			println "reader: the panel's gone, or didn't answer: " + Bus.error
+			Gone = true
+			return
+		}
+		str Role = Said[0].str
+		str Name = property Path, "Name"
 		str Line = "  ".repeat(Depth) + Role + " '" + Name + "'"
-		str Detail = property(Path, "Description")
+		str Detail = property Path, "Description"
 		if Detail.length > 0 {
 			Line += " - " + Detail
 		}
