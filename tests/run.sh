@@ -150,7 +150,7 @@ read_panel() {
 		n=$((n + 1))
 	done
 	CABPATCH_ACCESSIBILITY=1 CABBY_ACCESSIBILITY=1 AT_SPI_BUS_ADDRESS=$Address DBUS_SESSION_BUS_ADDRESS=$Address \
-		CABBY_GUI_SCRIPT="wait 200; $2 close" env -u SDL_VIDEO_DRIVER cabby "$HERE/panels.cby" "$1" >/dev/null 2>&1 || true
+		CABBY_GUI_SCRIPT="wait 200; $2 close" env -u SDL_VIDEO_DRIVER cabby "$HERE/panels.cby" "$1" >"$Bus/panel" 2>&1 || true
 	n=0
 	while kill -0 "$Reader" 2>/dev/null && [ "$n" -lt 50 ]; do
 		sleep 0.1
@@ -159,6 +159,11 @@ read_panel() {
 	kill "$Reader" 2>/dev/null || true
 	kill "$(cat "$Bus/pid")" 2>/dev/null || true
 	cat "$Bus/read"
+	# (what the panel itself said, if it went before it was read: why)
+	if grep -q "^reader: the panel's gone" "$Bus/read"; then
+		echo "--- the panel said"
+		grep -v '^cabpatch:' "$Bus/panel" | tail -15
+	fi
 	rm -rf "$Bus"
 }
 if command -v dbus-daemon >/dev/null; then
