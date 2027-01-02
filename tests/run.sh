@@ -167,11 +167,13 @@ if command -v dbus-daemon >/dev/null; then
 	echo "$out" | grep -q "list item 'Practice 2' \[focused\] \[selected\]" || fail "a reader, the launcher: Down to the second, with the keys: $out"
 	# (Tab to Quiet: past Wi-Fi networks' and Bluetooth devices' arrows
 	# too, where this computer has Wi-Fi or Bluetooth)
-	out=$(read_panel control "wait 600; pause 2500;")
+	# (its first answers had before the keys, as a slow computer's come late:
+	# the arrows drawn after the Tabs moved where they went, past Quiet)
+	out=$(export CABBAR_ASK_FIRST=1; read_panel control "wait 600; pause 2500;")
 	tabs="key tab; key tab;"
 	echo "$out" | grep -q "push button 'Wi-Fi networks'" && tabs="$tabs key tab;"
 	echo "$out" | grep -q "push button 'Bluetooth devices'" && tabs="$tabs key tab;"
-	out=$(read_panel control "wait 600; $tabs key enter; wait 100; pause 2500;")
+	out=$(export CABBAR_ASK_FIRST=1; read_panel control "wait 600; $tabs key enter; wait 100; pause 2500;")
 	echo "$out" | grep -q "switch 'Wi-Fi'" || fail "a reader, the control centre: Wi-Fi, a switch: $out"
 	echo "$out" | grep -q "slider 'Volume'" || fail "a reader, the control centre: the volume, a slider: $out"
 	echo "$out" | grep -q "switch 'Quiet' - Notifications held \[focused\] \[checked\]" || fail "a reader, the control centre: Tab, Tab, Enter: Quiet on, with the keys: $out"
@@ -333,9 +335,9 @@ set-mute) echo "$V $3" >"$S" ;;
 esac
 WPCTL
 chmod +x "$XDG_RUNTIME_DIR/bin/wpctl"
-PATH=$XDG_RUNTIME_DIR/bin:$PATH nostyle "osd volume up" "$(shot osd)" >/dev/null
+(PATH=$XDG_RUNTIME_DIR/bin:$PATH nostyle "osd volume up" "$(shot osd)" >/dev/null) || exit 1
 grep -q "^0.45 0$" "$XDG_RUNTIME_DIR/sound" || fail "cabbar osd volume up: 5 louder: $(cat "$XDG_RUNTIME_DIR/sound")"
-PATH=$XDG_RUNTIME_DIR/bin:$PATH nostyle "osd volume mute" "" >/dev/null
+(PATH=$XDG_RUNTIME_DIR/bin:$PATH nostyle "osd volume mute" "" >/dev/null) || exit 1
 grep -q "^0.45 1$" "$XDG_RUNTIME_DIR/sound" || fail "cabbar osd volume mute: $(cat "$XDG_RUNTIME_DIR/sound")"
 rm -f "$XDG_RUNTIME_DIR/bin/wpctl"
 echo "ok   cabbar osd: the sound louder, and muted, shown"
